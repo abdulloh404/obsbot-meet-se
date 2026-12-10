@@ -94,6 +94,20 @@ pub(super) fn present(app: &adw::Application) {
             }
         });
     }
+    let listener = Rc::downgrade(&presenter);
+    window.connect_visible_page_notify(move |window| {
+        let (Some(presenter), Some(page)) = (listener.upgrade(), window.visible_page()) else {
+            return;
+        };
+        if let Some(index) = presenter
+            .pages
+            .iter()
+            .position(|settings| settings.widget == page)
+            && let Some(preview) = presenter.v4l2_previews.borrow().get(index)
+        {
+            preview.refresh();
+        }
+    });
     window.connect_close_request({
         let presenter = Rc::clone(&presenter);
         move |_| {

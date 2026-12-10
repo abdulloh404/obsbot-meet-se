@@ -92,7 +92,7 @@ impl ControlRow {
         .then(|| {
             let button = gtk::Button::with_label("Run");
             button.set_valign(Align::Center);
-            button.set_tooltip_text(Some("Run this camera command immediately"));
+            button.set_tooltip_text(Some("Run immediately · The command cannot be canceled"));
             widget.add_suffix(&button);
             button
         });
@@ -239,6 +239,12 @@ impl ControlPreview {
         preview
     }
 
+    pub(super) fn refresh(&self) {
+        if let Some(camera) = self.camera.borrow().as_ref() {
+            self.refresh_rows(camera, EditorRefresh::FollowCamera);
+        }
+    }
+
     fn is_dirty(&self) -> bool {
         !self.undo.borrow().is_empty()
             || self
@@ -270,7 +276,7 @@ impl ControlPreview {
             EditorRefresh::Restore
         };
         let dependent_controls_changed =
-            result.is_ok() && (row.control.flags & UPDATE != 0 || is_mode_control(row.control.id));
+            row.control.flags & UPDATE != 0 || is_mode_control(row.control.id);
         row.draft_error.replace(result.err());
 
         self.syncing.set(true);
@@ -297,9 +303,6 @@ impl ControlPreview {
         let control = camera
             .control(row.control.id)
             .map_err(|error| error.to_string())?;
-        if !control.writable() {
-            return Err("This control is currently locked by the camera".into());
-        }
         if !row.editor.supports(control, &value) {
             return Err(row.editor.range_hint(control));
         }
@@ -307,16 +310,16 @@ impl ControlPreview {
         if previous == value {
             return Ok(());
         }
+        if !control.writable() {
+            return Err("This control is currently locked by the camera".into());
+        }
         if !row.editor.supports(control, &previous) {
             return Err("The current value cannot be restored".into());
         }
 
-        let result = camera.set(control, value);
-        if result.is_ok()
-            || camera
-                .get(control)
-                .map_or(true, |actual| actual != previous)
-        {
+        let result = camera.set(control, value.clone());
+        let readback = camera.get(control);
+        if result.is_ok() || readback.as_ref().map_or(true, |actual| actual != &previous) {
             let mut undo = self.undo.borrow_mut();
             if undo
                 .last()
@@ -325,7 +328,15 @@ impl ControlPreview {
                 undo.push((index, previous));
             }
         }
-        result.map_err(|error| error.to_string())
+        result.map_err(|error| error.to_string())?;
+        match readback {
+            Ok(actual) if actual == value => Ok(()),
+            Ok(actual) => Err(format!(
+                "The camera reported {}",
+                row.editor.display(&actual)
+            )),
+            Err(error) => Err(format!("Could not confirm the new value · {error}")),
+        }
     }
 
     fn run_command(&self, index: usize) {
@@ -372,7 +383,7 @@ impl ControlPreview {
             return;
         };
         self.undo.borrow_mut().clear();
-        self.refresh_rows(camera, EditorRefresh::FollowCamera);
+        self.refresh_rows(camera, EditorRefresh::Restore);
         self.update_actions();
         report_action(&self.status, "Camera settings applied");
     }
@@ -470,11 +481,18 @@ impl ControlPreview {
                 continue;
             }
             let locked = self.rows.iter().any(|row| {
-                dependents.contains(&row.control.id)
-                    && self.defaults.get(row.control.id).is_some()
-                    && camera
-                        .control(row.control.id)
-                        .is_ok_and(|control| control.flags & INACTIVE != 0)
+                if !dependents.contains(&row.control.id) {
+                    return false;
+                }
+                let Some(default) = self.defaults.get(row.control.id) else {
+                    return false;
+                };
+                camera.control(row.control.id).is_ok_and(|control| {
+                    control.flags & INACTIVE != 0
+                        && !camera
+                            .get(control)
+                            .is_ok_and(|value| value == Value::Number(default))
+                })
             });
             if locked && let Err(error) = self.write_preview(camera, index, Value::Number(manual)) {
                 skipped.push(format!("{} manual mode ({error})", mode.label));
@@ -538,7 +556,7 @@ impl Editor {
                     control.max as f64,
                     control.step.max(1) as f64,
                 );
-                scale.set_width_request(150);
+                scale.set_width_request(260);
                 scale.set_digits(0);
                 scale.set_draw_value(true);
                 Self::Scale(scale)

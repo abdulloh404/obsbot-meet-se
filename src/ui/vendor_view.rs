@@ -183,6 +183,19 @@ impl VendorRow {
             delay: RefCell::new(None),
         }
     }
+
+    fn invalid_draft(&self) -> Option<i32> {
+        let current = self
+            .current
+            .get()
+            .filter(|value| accepts(self.control, *value))?;
+        (self.control.range.is_some()
+            && self
+                .input
+                .value()
+                .is_none_or(|value| !accepts(self.control, value)))
+        .then_some(current)
+    }
 }
 
 impl Drop for VendorRow {
@@ -398,7 +411,15 @@ impl VendorPreview {
     }
 
     fn apply(&self) {
-        if self.busy() || self.undo.borrow().is_empty() {
+        if self.busy() || !self.dirty() {
+            return;
+        }
+        if let Some(row) = self.rows.iter().find(|row| row.invalid_draft().is_some()) {
+            row.input.widget().grab_focus();
+            report_action(
+                &self.status,
+                &format!("{} · Enter a valid value before applying", row.control.name),
+            );
             return;
         }
         self.undo.borrow_mut().clear();
@@ -412,7 +433,17 @@ impl VendorPreview {
     }
 
     fn cancel(self: &Rc<Self>) {
-        if self.busy() || self.undo.borrow().is_empty() {
+        if self.busy() || !self.dirty() {
+            return;
+        }
+        if self.undo.borrow().is_empty() {
+            for row in &self.rows {
+                if let Some(value) = row.invalid_draft() {
+                    self.show_value(row, value);
+                }
+            }
+            self.update_actions();
+            report_action(&self.status, "OBSBOT edits discarded");
             return;
         }
         self.working.set(true);
@@ -491,9 +522,12 @@ impl VendorPreview {
             || self.rows.iter().any(|row| row.delay.borrow().is_some())
     }
 
+    fn dirty(&self) -> bool {
+        !self.undo.borrow().is_empty() || self.rows.iter().any(|row| row.invalid_draft().is_some())
+    }
+
     fn update_actions(&self) {
-        self.actions
-            .update(!self.undo.borrow().is_empty(), self.busy());
+        self.actions.update(self.dirty(), self.busy());
     }
 }
 
