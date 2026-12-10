@@ -316,3 +316,11 @@ fn section_index(control: Control) -> usize {
 pub(super) fn set_row_subtitle(row: &adw::ActionRow, text: &str) {
     row.set_subtitle(&glib::markup_escape_text(text));
 }
+
+pub(super) fn report_action(row: &adw::ActionRow, text: &str) {
+    let text = glib::markup_escape_text(text);
+    row.set_subtitle(&text);
+    if let Some(window) = row.root().and_downcast::<adw::PreferencesWindow>() {
+        window.add_toast(adw::Toast::new(&text));
+    }
+}

@@ -6,7 +6,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use gtk::{Align, glib};
 
-use super::settings::{SettingsPage, set_row_subtitle};
+use super::settings::{SettingsPage, report_action, set_row_subtitle};
 use crate::obsbot::{CONTROLS, VendorCamera, VendorControl, VendorControlId};
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
@@ -150,7 +150,7 @@ fn append_control(
         let value = match input.value() {
             Ok(value) => value,
             Err(error) => {
-                set_row_subtitle(&status, &format!("{} · {error}", control.name));
+                report_action(&status, &format!("{} · {error}", control.name));
                 return;
             }
         };
@@ -195,7 +195,7 @@ fn append_control(
                 Ok(Err(error)) => error.to_string(),
                 Err(_) => "Camera request failed".to_owned(),
             };
-            set_row_subtitle(&status, &format!("{} · {message}", control.name));
+            report_action(&status, &format!("{} · {message}", control.name));
         });
     });
     group.add(&row);

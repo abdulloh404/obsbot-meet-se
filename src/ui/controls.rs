@@ -10,7 +10,7 @@ use crate::camera::{
     INTEGER64, MENU, READ_ONLY, STRING, Value, WRITE_ONLY,
 };
 
-use super::settings::set_row_subtitle;
+use super::settings::{report_action, set_row_subtitle};
 
 pub type CameraSlot = Rc<RefCell<Option<Camera>>>;
 
@@ -106,11 +106,11 @@ impl ControlRow {
                             ),
                             None => format!("{} · Write accepted", row.label),
                         };
-                        set_row_subtitle(&status, &message);
+                        report_action(&status, &message);
                     }
                     Err(error) => {
                         row.sync(camera, false);
-                        set_row_subtitle(&status, &format!("{} · {error}", row.label));
+                        report_action(&status, &format!("{} · {error}", row.label));
                     }
                 }
             });
