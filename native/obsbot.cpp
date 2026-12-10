@@ -27,6 +27,7 @@ constexpr size_t sleep_offset = 0x09;
 constexpr size_t auto_sleep_offset = 0x0a;
 constexpr size_t face_focus_offset = 0x0d;
 constexpr size_t microphone_in_sleep_offset = 0x10;
+constexpr size_t field_of_view_offset = 0x11;
 constexpr size_t mirror_offset = 0x13;
 constexpr size_t auto_framing_offset = 0x18;
 constexpr size_t microphone_auto_gain_offset = 0x19;
@@ -193,10 +194,9 @@ int read_framing(const Report &state) {
     case 0: return 0;
     case 1: return 1;
     case 2:
-        if (state[auto_framing_submode_offset] <= 2) {
-            return 2 + state[auto_framing_submode_offset];
-        }
-        break;
+        if (state[auto_framing_submode_offset] == 1) return 2;
+        if (state[auto_framing_submode_offset] == 2) return 3;
+        return -1;
     }
     return -EOPNOTSUPP;
 }
@@ -271,7 +271,7 @@ int obsbot_read(int fd, uint32_t id, int32_t *value) {
     switch (id) {
     case OBSBOT_AUTO_FRAMING: {
         const int mode = read_framing(state);
-        if (mode < 0) {
+        if (mode == -EOPNOTSUPP) {
             return mode;
         }
         *value = mode;
@@ -297,6 +297,7 @@ int obsbot_read(int fd, uint32_t id, int32_t *value) {
     case OBSBOT_GESTURE_FRAMING_STYLE: *value = read_gestures(state).style; break;
     case OBSBOT_GESTURE_ZOOM: *value = read_gestures(state).zoom; break;
     case OBSBOT_GESTURE_ZOOM_RATIO: *value = read_gestures(state).ratio; break;
+    case OBSBOT_FIELD_OF_VIEW: *value = state[field_of_view_offset]; break;
     default: return -EOPNOTSUPP;
     }
     return 0;
@@ -309,10 +310,11 @@ int obsbot_write(int fd, uint32_t id, int32_t value) {
         if (value < 2) {
             return write_setting(fd, 0x16, {byte, byte});
         }
-        return write_setting(fd, 0x16, {2, static_cast<uint8_t>(value - 2)});
+        return write_setting(fd, 0x16, {2, static_cast<uint8_t>(value - 1)});
     case OBSBOT_FACE_EXPOSURE: return write_setting(fd, 0x03, {byte});
     case OBSBOT_FACE_FOCUS: return write_mailbox_setting(fd, 0x3602, byte);
     case OBSBOT_HDR: return write_setting(fd, 0x01, {byte});
+    case OBSBOT_FIELD_OF_VIEW: return write_setting(fd, 0x04, {byte});
     case OBSBOT_MIRROR: return write_setting(fd, 0x14, {byte});
     case OBSBOT_SLEEP: return write_mailbox_setting(fd, 0xa0c2, byte);
     case OBSBOT_AUTO_SLEEP: return write_setting(fd, 0x0b, {byte, static_cast<uint8_t>(value >> 8)});

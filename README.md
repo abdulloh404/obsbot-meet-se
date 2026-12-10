@@ -16,7 +16,7 @@ Select the camera at the top of the window. **Apply** writes the value for that 
 ## Camera controls
 
 - **Image**, **Lens & framing**, and **Other controls** show controls reported by the selected device, with the ranges and default values in the row tooltips. The camera can lock manual controls while their automatic modes are active. Apply the automatic mode change first to unlock them.
-- **OBSBOT features** uses the Meet SE's UVC extension on USB model `3564:fefe`. The application first checks the extension on the selected camera. The camera's firmware determines which settings it accepts.
+- **OBSBOT features** uses the Meet SE's UVC extension on USB model `3564:fefe`. The application checks the extension on the selected camera and uses the Linux `uvcvideo` driver directly. No OBSBOT SDK or background service is required. The camera's firmware determines which settings it accepts. The panel includes AI framing, HDR, field of view, face exposure and focus, mirror, gestures, microphone settings, sleep, and the indicator light. HDR is available in supported modes up to 1080p at 60 fps.
 - Other V4L2 cameras can use the standard control pages. The application works with camera controls without starting video capture.
 
 ## References

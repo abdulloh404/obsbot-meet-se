@@ -24,6 +24,7 @@ enum ObsbotControlId {
     OBSBOT_GESTURE_FRAMING_STYLE,
     OBSBOT_GESTURE_ZOOM,
     OBSBOT_GESTURE_ZOOM_RATIO,
+    OBSBOT_FIELD_OF_VIEW,
 };
 
 int obsbot_probe(int fd);
