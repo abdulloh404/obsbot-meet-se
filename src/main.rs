@@ -14,6 +14,17 @@ use camera::{Camera, Control, Device};
 use controls::{CameraSlot, ControlRow};
 
 const APP_ID: &str = "io.github.obsbot_meet_se";
+const PAGE_TITLES: [&str; 3] = ["Image", "Lens & framing", "Other controls"];
+const CONTROL_SECTIONS: [(usize, &str); 8] = [
+    (0, "Picture"),
+    (0, "Exposure & lighting"),
+    (0, "White balance"),
+    (1, "Focus"),
+    (1, "Zoom"),
+    (1, "Pan & tilt"),
+    (1, "Lens settings"),
+    (2, "Other controls"),
+];
 
 struct Ui {
     picker: gtk::DropDown,
@@ -51,18 +62,25 @@ fn build_window(app: &gtk::Application) {
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
 
-    let title = gtk::Label::new(Some("OBSBOT Meet SE"));
-    title.add_css_class("window-title");
-    let header = gtk::HeaderBar::builder().title_widget(&title).build();
+    let stack = gtk::Stack::new();
+    stack.set_hexpand(true);
+    stack.set_vexpand(true);
+    stack.set_hhomogeneous(false);
+    let image = add_page(&stack, "image", PAGE_TITLES[0]);
+    let lens = add_page(&stack, "lens", PAGE_TITLES[1]);
+    let advanced = add_page(&stack, "advanced", PAGE_TITLES[2]);
+    let vendor = add_page(&stack, "obsbot", "OBSBOT");
+
+    let tabs = gtk::StackSwitcher::new();
+    tabs.set_stack(Some(&stack));
+    tabs.add_css_class("settings-tabs");
+    let header = gtk::HeaderBar::builder().title_widget(&tabs).build();
     header.add_css_class("toolbar");
-    let refresh = gtk::Button::with_label("Refresh");
-    refresh.set_tooltip_text(Some("Find cameras and reload their current settings"));
-    header.pack_end(&refresh);
 
     let window = gtk::ApplicationWindow::builder()
         .application(app)
         .title("OBSBOT Meet SE")
-        .default_width(1000)
+        .default_width(720)
         .default_height(720)
         .build();
     window.set_titlebar(Some(&header));
@@ -71,40 +89,26 @@ fn build_window(app: &gtk::Application) {
     let picker = gtk::DropDown::new(Some(picker_model.clone()), None::<gtk::Expression>);
     picker.set_hexpand(true);
     set_accessible_label(&picker, "Camera");
-    let camera_bar = gtk::Box::new(Orientation::Horizontal, 12);
-    camera_bar.add_css_class("camera-bar");
+    let camera_section = gtk::Box::new(Orientation::Vertical, 0);
+    camera_section.add_css_class("camera-section");
+    let camera_panel = append_section(&camera_section, "Camera");
+    let camera_row = gtk::Box::new(Orientation::Horizontal, 12);
+    camera_row.add_css_class("camera-row");
     let icon = gtk::Image::from_icon_name("camera-web-symbolic");
     icon.set_pixel_size(18);
-    camera_bar.append(&icon);
-    let camera_label = gtk::Label::new(Some("Camera"));
-    camera_label.add_css_class("control-title");
-    camera_bar.append(&camera_label);
-    camera_bar.append(&picker);
-
-    let stack = gtk::Stack::new();
-    stack.set_hexpand(true);
-    stack.set_vexpand(true);
-    stack.set_hhomogeneous(false);
-    let image = add_page(&stack, "image", "Image");
-    let lens = add_page(&stack, "lens", "Lens & framing");
-    let advanced = add_page(&stack, "advanced", "Other controls");
-    let vendor = add_page(&stack, "obsbot", "OBSBOT features");
-
-    let sidebar = gtk::StackSidebar::new();
-    sidebar.set_stack(&stack);
-    sidebar.set_width_request(175);
-    sidebar.add_css_class("navigation");
-    let body = gtk::Box::new(Orientation::Horizontal, 0);
-    body.set_vexpand(true);
-    body.append(&sidebar);
-    body.append(&stack);
+    let refresh = gtk::Button::with_label("Refresh");
+    refresh.set_tooltip_text(Some("Find cameras and reload their current settings"));
+    camera_row.append(&icon);
+    camera_row.append(&picker);
+    camera_row.append(&refresh);
+    camera_panel.append(&camera_row);
 
     let status = gtk::Label::builder().xalign(0.0).wrap(true).build();
     status.add_css_class("status");
     let content = gtk::Box::new(Orientation::Vertical, 0);
     content.add_css_class("camera-window");
-    content.append(&camera_bar);
-    content.append(&body);
+    content.append(&camera_section);
+    content.append(&stack);
     content.append(&status);
     window.set_child(Some(&content));
 
@@ -220,21 +224,31 @@ impl Ui {
         match camera.controls() {
             Ok(controls) => {
                 let mut rows = Vec::with_capacity(controls.len());
-                let mut count = [0; 3];
+                let mut sections: [Vec<Control>; CONTROL_SECTIONS.len()] = Default::default();
                 for control in controls {
-                    let page = page_index(control);
-                    let row = ControlRow::new(&camera, control);
-                    if count[page] > 0 {
-                        self.pages[page].append(&gtk::Separator::new(Orientation::Horizontal));
-                    }
-                    self.pages[page].append(&row.widget);
-                    count[page] += 1;
-                    rows.push(row);
+                    sections[section_index(control)].push(control);
                 }
-                for (page, count) in self.pages.iter().zip(count) {
-                    if count == 0 {
+                let mut populated = [false; 3];
+                for ((page, title), controls) in CONTROL_SECTIONS.into_iter().zip(sections) {
+                    if controls.is_empty() {
+                        continue;
+                    }
+                    populated[page] = true;
+                    let panel = append_section(&self.pages[page], title);
+                    for (index, control) in controls.into_iter().enumerate() {
+                        if index > 0 {
+                            panel.append(&gtk::Separator::new(Orientation::Horizontal));
+                        }
+                        let row = ControlRow::new(&camera, control);
+                        panel.append(&row.widget);
+                        rows.push(row);
+                    }
+                }
+                for (index, has_controls) in populated.into_iter().enumerate() {
+                    if !has_controls {
+                        let panel = append_section(&self.pages[index], PAGE_TITLES[index]);
                         append_message(
-                            page,
+                            &panel,
                             "No controls in this section for the selected camera.",
                         );
                     }
@@ -252,8 +266,9 @@ impl Ui {
             }
             Err(error) => {
                 let message = format!("Could not read V4L2 controls · {error}");
-                for page in &self.pages {
-                    append_message(page, &message);
+                for (page, title) in self.pages.iter().zip(PAGE_TITLES) {
+                    let panel = append_section(page, title);
+                    append_message(&panel, &message);
                 }
                 self.status.set_text(&message);
                 self.status.add_css_class("error-status");
@@ -264,7 +279,8 @@ impl Ui {
 
     fn show_camera_error(&self, message: &str) {
         for page in self.pages.iter().chain(std::iter::once(&self.vendor)) {
-            append_message(page, message);
+            let panel = append_section(page, "Camera unavailable");
+            append_message(&panel, message);
         }
         self.status.set_text(message);
         self.status.add_css_class("error-status");
@@ -272,28 +288,27 @@ impl Ui {
 }
 
 fn add_page(stack: &gtk::Stack, name: &str, title: &str) -> gtk::Box {
-    let content = gtk::Box::new(Orientation::Vertical, 0);
-    content.add_css_class("control-panel");
-    let heading = gtk::Label::builder().label(title).xalign(0.0).build();
-    heading.add_css_class("page-title");
-    let page = gtk::Box::new(Orientation::Vertical, 18);
+    let page = gtk::Box::new(Orientation::Vertical, 24);
     page.add_css_class("control-page");
     page.set_valign(Align::Start);
-    page.append(&heading);
-    page.append(&content);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
         .child(&page)
         .build();
     stack.add_titled(&scroll, Some(name), title);
-    content
+    page
 }
 
-fn page_index(control: Control) -> usize {
+fn section_index(control: Control) -> usize {
     match control.id {
-        0x0098_0900..=0x0098_09ff | 0x009a_0901..=0x009a_0903 => 0,
-        0x009a_0904..=0x009a_0913 | 0x009a_091c..=0x009a_0921 => 1,
-        _ => 2,
+        0x0098_0911..=0x0098_0913 | 0x0098_0918 | 0x0098_091c | 0x009a_0901..=0x009a_0903 => 1,
+        0x0098_090c | 0x0098_090e | 0x0098_090f | 0x0098_091a => 2,
+        0x0098_0900..=0x0098_09ff => 0,
+        0x009a_090a..=0x009a_090c | 0x009a_091c..=0x009a_091f => 3,
+        0x009a_090d..=0x009a_090f => 4,
+        0x009a_0904..=0x009a_0909 | 0x009a_0920..=0x009a_0921 => 5,
+        0x009a_0910..=0x009a_0913 => 6,
+        _ => 7,
     }
 }
 
@@ -311,6 +326,19 @@ fn append_message(container: &gtk::Box, text: &str) {
         .build();
     message.add_css_class("empty-message");
     container.append(&message);
+}
+
+fn append_section(parent: &gtk::Box, title: &str) -> gtk::Box {
+    let section = gtk::Box::new(Orientation::Vertical, 12);
+    section.add_css_class("settings-section");
+    let heading = gtk::Label::builder().label(title).xalign(0.0).build();
+    heading.add_css_class("section-title");
+    section.append(&heading);
+    let card = gtk::Box::new(Orientation::Vertical, 0);
+    card.add_css_class("control-panel");
+    section.append(&card);
+    parent.append(&section);
+    card
 }
 
 fn set_accessible_label(widget: &impl IsA<gtk::Widget>, label: &str) {

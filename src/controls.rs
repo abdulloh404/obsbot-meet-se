@@ -67,6 +67,9 @@ impl ControlRow {
         } else {
             "Apply"
         });
+        if control.kind != BUTTON {
+            apply.add_css_class("suggested-action");
+        }
         apply.set_valign(Align::Center);
         crate::set_accessible_label(
             &apply,

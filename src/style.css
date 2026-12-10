@@ -1,83 +1,117 @@
 .camera-window {
-    background: #141c24;
-    color: #eaf1f7;
+    background: #242424;
+    color: #f5f5f5;
 }
 .toolbar {
-    background: #1c2935;
-    color: #eaf1f7;
+    background: #303030;
+    color: #f5f5f5;
+    border-bottom: 1px solid #464646;
+    box-shadow: none;
 }
-.window-title {
-    font-weight: 700;
-}
-.camera-bar {
-    background: #1c2935;
-    border-bottom: 1px solid #354758;
-    padding: 12px 20px;
-}
-.camera-bar image {
-    color: #90d2f8;
-}
-.navigation {
-    background: #18222d;
-    border-right: 1px solid #354758;
-}
-.navigation list {
+.toolbar .settings-tabs button {
     background: transparent;
-    padding: 18px 8px;
-}
-.navigation row {
-    border-radius: 4px;
-    margin-bottom: 4px;
-}
-.navigation row:selected {
-    background: #294258;
-    color: #c4eaff;
+    color: #ededed;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    box-shadow: none;
     font-weight: 700;
+    min-height: 30px;
+    padding: 0 11px;
+}
+.toolbar .settings-tabs button:hover {
+    background: #3b3b3b;
+}
+.toolbar .settings-tabs button:checked {
+    background: #494949;
+    color: #ffffff;
+}
+.camera-section {
+    padding: 24px 36px 0;
 }
 .control-page {
-    padding: 26px;
+    padding: 22px 36px 28px;
 }
-.page-title {
-    color: #edf5fb;
-    font-size: 25px;
+.section-title {
+    color: #f5f5f5;
     font-weight: 700;
 }
 .control-panel {
-    background: #1e2a36;
-    border: 1px solid #354758;
-    border-radius: 7px;
+    background: #353535;
+    border-radius: 12px;
+    box-shadow: 0 2px 4px alpha(black, 0.15);
 }
 .control-panel separator {
-    background: #354758;
+    background: #484848;
 }
+.camera-row,
 .control-row {
-    padding: 11px 15px;
-    min-height: 35px;
+    padding: 10px 14px;
+    min-height: 34px;
 }
 .control-title {
     font-weight: 600;
 }
 .control-detail {
-    color: #b6c8d7;
+    color: #c3c3c3;
     font-size: 0.9em;
+}
+.camera-row button,
+.control-row button,
+.control-row entry,
+.control-row textview {
+    background: #494949;
+    color: #f5f5f5;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    box-shadow: none;
+    min-height: 30px;
+}
+.camera-row button:hover,
+.control-row button:hover {
+    background: #535353;
+}
+.control-row button.suggested-action {
+    background: #6952a7;
+    font-weight: 700;
+}
+.control-row button.suggested-action:hover {
+    background: #755cb7;
+}
+.camera-row button:disabled,
+.control-row button:disabled,
+.control-row button.suggested-action:disabled,
+.control-row entry:disabled {
+    background: #404040;
+    color: #a2a2a2;
+}
+.toolbar .settings-tabs button:focus-visible,
+.camera-row button:focus-visible,
+.control-row button:focus-visible,
+.control-row entry:focus-visible,
+.control-row textview:focus-visible {
+    outline: 2px solid #bca5f6;
+    outline-offset: -2px;
 }
 .control-row scale highlight,
 .control-row switch:checked {
-    background: #72bce9;
-    color: #14212b;
+    background: #ab95e3;
+    color: #242424;
+}
+.control-row scale:disabled highlight,
+.control-row switch:disabled {
+    background: #565258;
 }
 .empty-message {
-    color: #c3d2df;
-    padding: 15px;
+    color: #c3c3c3;
+    padding: 14px;
 }
 .status {
-    background: #18222d;
-    border-top: 1px solid #354758;
-    color: #b6c8d7;
-    padding: 8px 20px;
-    font-feature-settings: "tnum";
+    background: #292929;
+    border-top: 1px solid #404040;
+    color: #c3c3c3;
+    padding: 8px 16px;
     font-size: 0.88em;
 }
 .error-status {
-    color: #ffc195;
+    color: #ffc2ad;
 }

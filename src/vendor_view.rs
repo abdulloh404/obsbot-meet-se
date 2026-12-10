@@ -6,8 +6,8 @@ use std::time::Duration;
 use gtk::prelude::*;
 use gtk::{Align, Orientation};
 
-use crate::append_message;
-use crate::obsbot::{CONTROLS, VendorCamera, VendorControl};
+use crate::obsbot::{CONTROLS, VendorCamera, VendorControl, VendorControlId};
+use crate::{append_message, append_section};
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
@@ -15,25 +15,50 @@ pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
     let camera = match VendorCamera::open(path) {
         Ok(camera) => Arc::new(camera),
         Err(error) => {
-            append_message(page, &error.to_string());
+            let card = append_section(page, "OBSBOT features");
+            append_message(&card, &error.to_string());
             return;
         }
     };
-    if let Ok(info) = camera.info() {
+    if let Ok(info) = camera.info()
+        && (!info.serial.is_empty() || !info.firmware.is_empty())
+    {
         let identity: Vec<_> = [info.model, info.serial, info.firmware]
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect();
-        if !identity.is_empty() {
-            append_message(page, &identity.join(" · "));
-            page.append(&gtk::Separator::new(Orientation::Horizontal));
-        }
+        let card = append_section(page, "Device information");
+        append_message(&card, &identity.join(" · "));
     }
-    for (index, control) in CONTROLS.iter().enumerate() {
-        if index > 0 {
-            page.append(&gtk::Separator::new(Orientation::Horizontal));
+
+    let framing = append_section(page, "Framing");
+    let image = append_section(page, "Image");
+    let gestures = append_section(page, "Gestures");
+    let microphone = append_section(page, "Microphone");
+    let power = append_section(page, "Power & status light");
+    for control in CONTROLS {
+        let card = match control.id {
+            VendorControlId::AutoFraming | VendorControlId::FieldOfView => &framing,
+            VendorControlId::Hdr
+            | VendorControlId::FaceExposure
+            | VendorControlId::FaceFocus
+            | VendorControlId::Mirror => &image,
+            VendorControlId::GestureFraming
+            | VendorControlId::GestureFramingStyle
+            | VendorControlId::GestureZoom
+            | VendorControlId::GestureZoomRatio => &gestures,
+            VendorControlId::NoiseReduction
+            | VendorControlId::MicrophoneAutoGain
+            | VendorControlId::MicrophoneDistance
+            | VendorControlId::MicrophoneInSleep => &microphone,
+            VendorControlId::Sleep | VendorControlId::AutoSleep | VendorControlId::StatusLight => {
+                &power
+            }
+        };
+        if card.first_child().is_some() {
+            card.append(&gtk::Separator::new(Orientation::Horizontal));
         }
-        append_control(page, &camera, control, status);
+        append_control(card, &camera, control, status);
     }
 }
 
@@ -119,6 +144,7 @@ fn append_control(
     crate::set_accessible_label(&widget, control.name);
     row.append(&widget);
     let apply = gtk::Button::with_label("Apply");
+    apply.add_css_class("suggested-action");
     apply.set_valign(Align::Center);
     crate::set_accessible_label(&apply, &format!("Apply {}", control.name));
     row.append(&apply);
