@@ -1,5 +1,6 @@
 use std::path::Path;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use gtk::prelude::*;
 use gtk::{Align, Orientation};
@@ -7,9 +8,11 @@ use gtk::{Align, Orientation};
 use crate::append_message;
 use crate::obsbot::{CONTROLS, VendorCamera, VendorControl};
 
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
     let camera = match VendorCamera::open(path) {
-        Ok(camera) => Rc::new(camera),
+        Ok(camera) => Arc::new(camera),
         Err(error) => {
             append_message(page, &error.to_string());
             return;
@@ -85,7 +88,7 @@ impl Input {
 
 fn append_control(
     page: &gtk::Box,
-    camera: &Rc<VendorCamera>,
+    camera: &Arc<VendorCamera>,
     control: &'static VendorControl,
     status: &gtk::Label,
 ) {
@@ -110,7 +113,7 @@ fn append_control(
     labels.append(&detail);
     row.append(&labels);
 
-    let input = Input::new(control);
+    let input = Rc::new(Input::new(control));
     let widget = input.widget();
     widget.set_valign(Align::Center);
     widget.update_property(&[gtk::accessible::Property::Label(control.name)]);
@@ -132,42 +135,55 @@ fn append_control(
         }
     }
 
-    let camera = Rc::clone(camera);
+    let camera = Arc::clone(camera);
     let status = status.clone();
-    apply.connect_clicked(move |_| {
+    apply.connect_clicked(move |apply| {
         let Some(value) = input.value() else {
             status.set_text(&format!("{} · Select an option", control.name));
             status.add_css_class("error-status");
             return;
         };
-        match camera.set(control.id, value) {
-            Ok(()) => match camera.get(control.id) {
-                Ok(current) => {
+        apply.set_sensitive(false);
+        input.widget().set_sensitive(false);
+        status.set_text(&format!("Applying {}…", control.name));
+        status.remove_css_class("error-status");
+        let camera = Arc::clone(&camera);
+        let pending = gtk::gio::spawn_blocking(move || {
+            let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+            camera
+                .set(control.id, value)
+                .map(|()| camera.get(control.id))
+        });
+        let input = Rc::clone(&input);
+        let apply = apply.downgrade();
+        let status = status.clone();
+        gtk::glib::spawn_future_local(async move {
+            let result = pending.await;
+            let Some(apply) = apply.upgrade().filter(|button| button.root().is_some()) else {
+                return;
+            };
+            apply.set_sensitive(true);
+            input.widget().set_sensitive(true);
+            let (message, error) = match result {
+                Ok(Ok(Ok(current))) => {
                     input.show(current, control);
                     if current == value {
-                        status.set_text(&format!("{} applied", control.name));
-                        status.remove_css_class("error-status");
+                        ("applied".to_owned(), false)
                     } else {
-                        status.set_text(&format!(
-                            "{} · The camera returned a different value",
-                            control.name
-                        ));
-                        status.add_css_class("error-status");
+                        ("The camera returned a different value".to_owned(), true)
                     }
                 }
-                Err(error) => {
-                    status.set_text(&format!(
-                        "{} · Write accepted, readback failed · {error}",
-                        control.name
-                    ));
-                    status.add_css_class("error-status");
-                }
-            },
-            Err(error) => {
-                status.set_text(&format!("{} · {error}", control.name));
+                Ok(Ok(Err(error))) => (format!("Write accepted, readback failed · {error}"), true),
+                Ok(Err(error)) => (error.to_string(), true),
+                Err(_) => ("Camera request failed".to_owned(), true),
+            };
+            status.set_text(&format!("{} · {message}", control.name));
+            if error {
                 status.add_css_class("error-status");
+            } else {
+                status.remove_css_class("error-status");
             }
-        }
+        });
     });
     page.append(&row);
 }

@@ -221,6 +221,7 @@ impl Editor {
                 if control.min < control.max
                     && control.min >= 0
                     && control.max <= 255
+                    && control.step == 1
                     && camera.get(control).is_ok_and(|value| {
                         matches!(value, Value::Number(value)
                     if (control.min..=control.max).contains(&value))
