@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::fmt::Write;
 use std::rc::Rc;
 
-use gtk::prelude::*;
+use adw::prelude::*;
 use gtk::{Align, Orientation};
 
 use crate::camera::{
@@ -10,14 +10,15 @@ use crate::camera::{
     INTEGER64, MENU, READ_ONLY, STRING, Value, WRITE_ONLY,
 };
 
+use super::settings::set_row_subtitle;
+
 pub type CameraSlot = Rc<RefCell<Option<Camera>>>;
 
 pub struct ControlRow {
-    pub widget: gtk::Box,
+    pub widget: adw::ActionRow,
     control: Control,
     label: String,
     editor: Editor,
-    detail: gtk::Label,
     apply: gtk::Button,
     baseline: RefCell<Option<Value>>,
 }
@@ -35,42 +36,27 @@ enum Editor {
 
 impl ControlRow {
     pub fn new(camera: &Camera, control: Control) -> Self {
-        let widget = gtk::Box::new(Orientation::Horizontal, 16);
-
         let label = friendly_name(control);
-        let labels = gtk::Box::new(Orientation::Vertical, 3);
-        labels.set_hexpand(true);
-        labels.set_valign(Align::Center);
-        let title = gtk::Label::builder()
-            .label(&label)
-            .xalign(0.0)
-            .wrap(true)
+        let widget = adw::ActionRow::builder()
+            .title(gtk::glib::markup_escape_text(&label))
             .build();
-        let detail = gtk::Label::builder().xalign(0.0).wrap(true).build();
-        detail.set_opacity(0.75);
-        labels.append(&title);
-        labels.append(&detail);
-        widget.append(&labels);
 
         let editor = Editor::new(camera, control);
         if let Some(input) = editor.widget() {
             input.set_valign(Align::Center);
             input.set_tooltip_text(Some(&label));
-            crate::set_accessible_label(&input, &label);
-            widget.append(&input);
+            widget.add_suffix(&input);
         }
 
-        let apply = gtk::Button::with_label(if control.kind == BUTTON {
+        let action = if control.kind == BUTTON {
             "Run"
         } else {
             "Apply"
-        });
+        };
+        let apply = gtk::Button::with_label(action);
         apply.set_valign(Align::Center);
-        crate::set_accessible_label(
-            &apply,
-            &format!("{} {label}", apply.label().unwrap_or_default()),
-        );
-        widget.append(&apply);
+        apply.set_tooltip_text(Some(&format!("{action} {label}")));
+        widget.add_suffix(&apply);
         widget.set_tooltip_text(Some(&metadata(control)));
 
         let row = Self {
@@ -78,7 +64,6 @@ impl ControlRow {
             control,
             label,
             editor,
-            detail,
             apply,
             baseline: RefCell::new(None),
         };
@@ -86,7 +71,7 @@ impl ControlRow {
         row
     }
 
-    pub fn connect(rows: &Rc<Vec<Self>>, camera: &CameraSlot, status: &gtk::Label) {
+    pub fn connect(rows: &Rc<Vec<Self>>, camera: &CameraSlot, status: &adw::ActionRow) {
         for (index, row) in rows.iter().enumerate() {
             let rows = Rc::downgrade(rows);
             let camera = Rc::clone(camera);
@@ -121,11 +106,11 @@ impl ControlRow {
                             ),
                             None => format!("{} · Write accepted", row.label),
                         };
-                        status.set_text(&message);
+                        set_row_subtitle(&status, &message);
                     }
                     Err(error) => {
                         row.sync(camera, false);
-                        status.set_text(&format!("{} · {error}", row.label));
+                        set_row_subtitle(&status, &format!("{} · {error}", row.label));
                     }
                 }
             });
@@ -140,8 +125,7 @@ impl ControlRow {
                 if let Some(input) = self.editor.widget() {
                     input.set_sensitive(false);
                 }
-                self.detail
-                    .set_text(&format!("Control unavailable · {error}"));
+                set_row_subtitle(&self.widget, &format!("Control unavailable · {error}"));
                 return None;
             }
         };
@@ -177,8 +161,7 @@ impl ControlRow {
         if let Editor::Unavailable(error) = &self.editor {
             parts.push(error.clone());
         }
-        self.detail.set_visible(!parts.is_empty());
-        self.detail.set_text(&parts.join(" · "));
+        set_row_subtitle(&self.widget, &parts.join(" · "));
         current.and_then(Result::ok)
     }
 }

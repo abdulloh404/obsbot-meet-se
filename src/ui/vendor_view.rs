@@ -3,20 +3,23 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use gtk::prelude::*;
-use gtk::{Align, Orientation};
+use adw::prelude::*;
+use gtk::{Align, glib};
 
+use super::settings::{SettingsPage, set_row_subtitle};
 use crate::obsbot::{CONTROLS, VendorCamera, VendorControl, VendorControlId};
-use crate::{append_message, append_section};
 
 static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
-pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
+pub(super) fn load(page: &SettingsPage, path: &Path, status: &adw::ActionRow) {
     let camera = match VendorCamera::open(path) {
         Ok(camera) => Arc::new(camera),
         Err(error) => {
-            let card = append_section(page, "OBSBOT features");
-            append_message(&card, &error.to_string());
+            let group = page.add_section("OBSBOT features");
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&error.to_string()))
+                .build();
+            group.add(&row);
             return;
         }
     };
@@ -27,17 +30,20 @@ pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
             .into_iter()
             .filter(|part| !part.is_empty())
             .collect();
-        let card = append_section(page, "Device information");
-        append_message(&card, &identity.join(" · "));
+        let group = page.add_section("Device information");
+        let row = adw::ActionRow::builder()
+            .title(glib::markup_escape_text(&identity.join(" · ")))
+            .build();
+        group.add(&row);
     }
 
-    let framing = append_section(page, "Framing");
-    let image = append_section(page, "Image");
-    let gestures = append_section(page, "Gestures");
-    let microphone = append_section(page, "Microphone");
-    let power = append_section(page, "Power & status light");
+    let framing = page.add_section("Framing");
+    let image = page.add_section("Image");
+    let gestures = page.add_section("Gestures");
+    let microphone = page.add_section("Microphone");
+    let power = page.add_section("Power & status light");
     for control in CONTROLS {
-        let card = match control.id {
+        let group = match control.id {
             VendorControlId::AutoFraming | VendorControlId::FieldOfView => &framing,
             VendorControlId::Hdr
             | VendorControlId::FaceExposure
@@ -55,10 +61,7 @@ pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
                 &power
             }
         };
-        if card.first_child().is_some() {
-            card.append(&gtk::Separator::new(Orientation::Horizontal));
-        }
-        append_control(card, &camera, control, status);
+        append_control(group, &camera, control, status);
     }
 }
 
@@ -112,44 +115,30 @@ impl Input {
 }
 
 fn append_control(
-    page: &gtk::Box,
+    group: &adw::PreferencesGroup,
     camera: &Arc<VendorCamera>,
     control: &'static VendorControl,
-    status: &gtk::Label,
+    status: &adw::ActionRow,
 ) {
-    let row = gtk::Box::new(Orientation::Horizontal, 16);
-    let labels = gtk::Box::new(Orientation::Vertical, 3);
-    labels.set_hexpand(true);
-    labels.set_valign(Align::Center);
-    let title = gtk::Label::builder()
-        .label(control.name)
-        .xalign(0.0)
-        .wrap(true)
+    let row = adw::ActionRow::builder()
+        .title(glib::markup_escape_text(control.name))
         .build();
-    let detail = gtk::Label::builder()
-        .label(control.description)
-        .xalign(0.0)
-        .wrap(true)
-        .build();
-    detail.set_opacity(0.75);
-    labels.append(&title);
-    labels.append(&detail);
-    row.append(&labels);
+    set_row_subtitle(&row, control.description);
 
     let input = Rc::new(Input::new(control));
     let widget = input.widget();
     widget.set_valign(Align::Center);
-    crate::set_accessible_label(&widget, control.name);
-    row.append(&widget);
-    let apply = gtk::Button::with_label("Apply");
-    apply.set_valign(Align::Center);
-    crate::set_accessible_label(&apply, &format!("Apply {}", control.name));
-    row.append(&apply);
+    row.add_suffix(&widget);
+    let apply = gtk::Button::builder()
+        .label("Apply")
+        .valign(Align::Center)
+        .build();
+    row.add_suffix(&apply);
 
     match camera.get(control.id) {
         Ok(value) => input.show(value, control),
         Err(error) => {
-            detail.set_text(&format!("{} · {error}", control.description));
+            set_row_subtitle(&row, &format!("{} · {error}", control.description));
             widget.set_sensitive(false);
             apply.set_sensitive(false);
         }
@@ -161,13 +150,13 @@ fn append_control(
         let value = match input.value() {
             Ok(value) => value,
             Err(error) => {
-                status.set_text(&format!("{} · {error}", control.name));
+                set_row_subtitle(&status, &format!("{} · {error}", control.name));
                 return;
             }
         };
         apply.set_sensitive(false);
         input.widget().set_sensitive(false);
-        status.set_text(&format!("Applying {}…", control.name));
+        set_row_subtitle(&status, &format!("Applying {}…", control.name));
         let camera = Arc::clone(&camera);
         let pending = gtk::gio::spawn_blocking(move || {
             let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
@@ -206,8 +195,8 @@ fn append_control(
                 Ok(Err(error)) => error.to_string(),
                 Err(_) => "Camera request failed".to_owned(),
             };
-            status.set_text(&format!("{} · {message}", control.name));
+            set_row_subtitle(&status, &format!("{} · {message}", control.name));
         });
     });
-    page.append(&row);
+    group.add(&row);
 }
