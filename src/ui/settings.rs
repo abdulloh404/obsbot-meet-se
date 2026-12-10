@@ -9,8 +9,10 @@ use gtk::glib;
 use crate::camera::{self, Camera, Control, Device};
 
 use super::{
-    controls::{CameraSlot, ControlRow},
-    vendor_view,
+    controls::{CameraSlot, ControlPreview, ControlRow},
+    defaults::Defaults,
+    tab_actions::TabActions,
+    vendor_view::{self, VendorPreview},
 };
 
 const PAGES: [(&str, &str); 3] = [
@@ -65,9 +67,12 @@ pub(super) fn present(app: &adw::Application) {
             .collect(),
         picker_model,
         selecting: Cell::new(false),
+        selected: Cell::new(gtk::INVALID_LIST_POSITION),
         devices: RefCell::new(Vec::new()),
         camera: Rc::new(RefCell::new(None)),
-        rows: RefCell::new(Rc::new(Vec::new())),
+        defaults: Rc::new(Defaults::load()),
+        v4l2_previews: RefCell::new(Vec::new()),
+        vendor_preview: RefCell::new(None),
         pages,
         vendor,
         status,
@@ -79,10 +84,7 @@ pub(super) fn present(app: &adw::Application) {
                 .upgrade()
                 .filter(|presenter| !presenter.selecting.get())
             {
-                presenter.selecting.set(true);
-                presenter.set_picker_selection(picker.selected());
-                presenter.selecting.set(false);
-                presenter.load_camera();
+                presenter.select_camera(picker.selected());
             }
         });
         let listener = Rc::downgrade(&presenter);
@@ -95,6 +97,9 @@ pub(super) fn present(app: &adw::Application) {
     window.connect_close_request({
         let presenter = Rc::clone(&presenter);
         move |_| {
+            if presenter.needs_resolution() {
+                return glib::Propagation::Stop;
+            }
             presenter.camera.replace(None);
             glib::Propagation::Proceed
         }
@@ -133,6 +138,7 @@ fn add_camera_controls(
 pub(super) struct SettingsPage {
     widget: adw::PreferencesPage,
     sections: RefCell<Vec<adw::PreferencesGroup>>,
+    actions: RefCell<Option<Rc<TabActions>>>,
 }
 
 impl SettingsPage {
@@ -145,6 +151,7 @@ impl SettingsPage {
         Self {
             widget,
             sections: RefCell::new(Vec::new()),
+            actions: RefCell::new(None),
         }
     }
 
@@ -156,9 +163,24 @@ impl SettingsPage {
     }
 
     fn clear_sections(&self) {
+        self.actions.replace(None);
         for group in self.sections.borrow_mut().drain(..) {
             self.widget.remove(&group);
         }
+    }
+
+    fn add_actions(&self) -> Rc<TabActions> {
+        let actions = Rc::new(TabActions::new());
+        self.add_section("").add(&actions.row);
+        self.actions.replace(Some(Rc::clone(&actions)));
+        actions
+    }
+
+    fn has_pending_changes(&self) -> bool {
+        self.actions
+            .borrow()
+            .as_ref()
+            .is_some_and(|actions| actions.has_pending())
     }
 }
 
@@ -166,30 +188,63 @@ struct SettingsPresenter {
     pickers: Vec<adw::ComboRow>,
     picker_model: gtk::StringList,
     selecting: Cell<bool>,
+    selected: Cell<u32>,
     devices: RefCell<Vec<Device>>,
     camera: CameraSlot,
-    rows: RefCell<Rc<Vec<ControlRow>>>,
+    defaults: Rc<Defaults>,
+    v4l2_previews: RefCell<Vec<Rc<ControlPreview>>>,
+    vendor_preview: RefCell<Option<Rc<VendorPreview>>>,
     pages: [SettingsPage; 3],
     vendor: SettingsPage,
     status: adw::ActionRow,
 }
 
 impl SettingsPresenter {
+    fn needs_resolution(&self) -> bool {
+        let pending = self
+            .pages
+            .iter()
+            .chain(std::iter::once(&self.vendor))
+            .any(SettingsPage::has_pending_changes);
+        if pending {
+            report_action(&self.status, "Apply or cancel the pending changes first.");
+        }
+        pending
+    }
+
     fn selected_device(&self) -> Option<Device> {
         self.devices
             .borrow()
-            .get(self.pickers[0].selected() as usize)
+            .get(self.selected.get() as usize)
             .cloned()
     }
 
     fn set_picker_selection(&self, selected: u32) {
+        self.selected.set(selected);
         for picker in &self.pickers {
             picker.set_selected(selected);
             picker.set_sensitive(selected != gtk::INVALID_LIST_POSITION);
         }
     }
 
+    fn select_camera(&self, selected: u32) {
+        let pending = self.needs_resolution();
+        self.selecting.set(true);
+        self.set_picker_selection(if pending {
+            self.selected.get()
+        } else {
+            selected
+        });
+        self.selecting.set(false);
+        if !pending {
+            self.load_camera();
+        }
+    }
+
     fn rescan(&self) {
+        if self.needs_resolution() {
+            return;
+        }
         let previous = self.selected_device().map(|device| device.path);
         self.camera.replace(None);
         self.selecting.set(true);
@@ -238,8 +293,9 @@ impl SettingsPresenter {
     }
 
     fn clear_pages(&self) {
+        self.v4l2_previews.borrow_mut().clear();
+        self.vendor_preview.replace(None);
         self.camera.replace(None);
-        self.rows.replace(Rc::new(Vec::new()));
         for page in self.pages.iter().chain(std::iter::once(&self.vendor)) {
             page.clear_sections();
         }
@@ -261,9 +317,12 @@ impl SettingsPresenter {
                 return;
             }
         };
+        let actions = self.pages.each_ref().map(SettingsPage::add_actions);
+        let vendor_actions = self.vendor.add_actions();
         match camera.controls() {
             Ok(controls) => {
-                let mut rows = Vec::with_capacity(controls.len());
+                let count = controls.len();
+                let mut rows: [Vec<ControlRow>; 3] = Default::default();
                 let mut sections: [Vec<Control>; CONTROL_SECTIONS.len()] = Default::default();
                 for control in controls {
                     sections[section_index(control)].push(control);
@@ -278,7 +337,7 @@ impl SettingsPresenter {
                     for control in controls {
                         let row = ControlRow::new(&camera, control);
                         group.add(&row.widget);
-                        rows.push(row);
+                        rows[page].push(row);
                     }
                 }
                 for (index, has_controls) in populated.into_iter().enumerate() {
@@ -291,18 +350,34 @@ impl SettingsPresenter {
                         );
                     }
                 }
-                set_row_subtitle(&self.status, &format!("{} V4L2 controls", rows.len()));
-                let rows = Rc::new(rows);
-                ControlRow::connect(&rows, &self.camera, &self.status);
-                self.rows.replace(rows);
+                set_row_subtitle(&self.status, &format!("{count} V4L2 controls"));
                 self.camera.replace(Some(camera));
+                self.v4l2_previews.replace(
+                    rows.into_iter()
+                        .zip(actions)
+                        .map(|(rows, actions)| {
+                            ControlPreview::connect(
+                                rows,
+                                &self.camera,
+                                &self.status,
+                                actions,
+                                Rc::clone(&self.defaults),
+                            )
+                        })
+                        .collect(),
+                );
             }
             Err(error) => set_row_subtitle(
                 &self.status,
                 &format!("Could not read V4L2 controls · {error}"),
             ),
         }
-        vendor_view::load(&self.vendor, &device.path, &self.status);
+        self.vendor_preview.replace(vendor_view::load(
+            &self.vendor,
+            &device.path,
+            &self.status,
+            vendor_actions,
+        ));
     }
 }
 

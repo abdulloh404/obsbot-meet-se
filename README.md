@@ -13,7 +13,7 @@ cargo build
 
 Run `make install` to build the release and install it for your user. The executable goes to `~/.local/bin/obsbot-meet-se` and the launcher goes to `~/.local/share/applications/`. Open **OBSBOT Meet SE** from your application menu.
 
-Select the camera at the top of the window. **Apply** writes the value for that row and reads the camera back. **Refresh** finds connected cameras again and reloads current settings. Run as a desktop user with access to the camera's `/dev/video*` node.
+Select the camera at the top of the window. Edits preview on the camera as you make them. Use **Apply** to keep that tab's changes or **Cancel** to restore its previous values. **Reset defaults** previews the supported values for that tab from `default.ini`. **Refresh** finds connected cameras again and reloads current settings after you resolve any pending changes. Run as a desktop user with access to the camera's `/dev/video*` node.
 
 ## Camera controls
 

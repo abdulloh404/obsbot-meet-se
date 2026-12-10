@@ -2,7 +2,9 @@ use adw::prelude::*;
 use gtk::glib;
 
 mod controls;
+mod defaults;
 mod settings;
+mod tab_actions;
 mod vendor_view;
 
 pub fn run() -> glib::ExitCode {
