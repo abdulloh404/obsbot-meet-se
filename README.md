@@ -11,6 +11,8 @@ cargo build
 ./target/debug/obsbot-meet-se
 ```
 
+Run `make install` to build the release and install it for your user. The executable goes to `~/.local/bin/obsbot-meet-se` and the launcher goes to `~/.local/share/applications/`. Open **OBSBOT Meet SE** from your application menu.
+
 Select the camera at the top of the window. **Apply** writes the value for that row and reads the camera back. **Refresh** finds connected cameras again and reloads current settings. Run as a desktop user with access to the camera's `/dev/video*` node.
 
 ## Camera controls

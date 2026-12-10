@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OBSBOT Meet SE
+Comment=Configure the OBSBOT Meet SE camera
+Exec=obsbot-meet-se
+Icon=camera-web
+Terminal=false
+Categories=Settings;
