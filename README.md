@@ -1,0 +1,27 @@
+# OBSBOT Meet SE Control
+
+A GTK4 desktop control panel for the OBSBOT Meet SE on Linux. Rust runs the interface, C talks to the Linux video device, and C++ implements camera controls over V4L2 and the camera's UVC extension.
+
+## Build and open
+
+Use Rust 1.92 or later, GTK 4 development headers, Linux userspace headers, `pkg-config`, and C and C++17 compilers. On Ubuntu, the development packages are `libgtk-4-dev`, `linux-libc-dev`, `pkg-config`, and `build-essential`.
+
+```sh
+cargo build
+./target/debug/obsbot-meet-se
+```
+
+Select the camera at the top of the window. **Apply** writes the value for that row and reads the camera back. **Refresh** finds connected cameras again and reloads current settings. Run as a desktop user with access to the camera's `/dev/video*` node.
+
+## Camera controls
+
+- **Image**, **Lens & framing**, and **Other controls** show controls reported by the selected device, with the ranges and default values in the row tooltips. The camera can lock manual controls while their automatic modes are active. Apply the automatic mode change first to unlock them.
+- **OBSBOT features** uses the Meet SE's UVC extension on USB model `3564:fefe`. The application first checks the extension on the selected camera. The camera's firmware determines which settings it accepts.
+- Other V4L2 cameras can use the standard control pages. The application works with camera controls without starting video capture.
+
+## References
+
+- [Linux V4L2 control discovery](https://docs.kernel.org/userspace-api/media/v4l/vidioc-queryctrl.html)
+- [Linux UVC extension-unit control API](https://docs.kernel.org/userspace-api/media/drivers/uvcvideo.html)
+- [OBSBOT Meet SE user manual](https://resource-cdn.obsbothk.com/download/obsbot-meet-se/manual/OBSBOTMeetSEUserManual_ENv1.0.pdf)
+- [ObsVision for OBSBOT Meet SE on Linux](https://github.com/vrm-infra/obsbot-vision)
