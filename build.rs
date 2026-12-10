@@ -1,5 +1,12 @@
 fn main() {
-    for path in ["native/device.c", "native/device.h", "native/camera.cpp", "native/camera.h", "native/obsbot.cpp", "native/obsbot.h"] {
+    for path in [
+        "native/device.c",
+        "native/device.h",
+        "native/camera.cpp",
+        "native/camera.h",
+        "native/obsbot.cpp",
+        "native/obsbot.h",
+    ] {
         println!("cargo:rerun-if-changed={path}");
     }
 

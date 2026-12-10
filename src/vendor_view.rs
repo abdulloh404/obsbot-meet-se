@@ -16,7 +16,10 @@ pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
         }
     };
     if let Ok(info) = camera.info() {
-        let identity: Vec<_> = [info.model, info.serial, info.firmware].into_iter().filter(|part| !part.is_empty()).collect();
+        let identity: Vec<_> = [info.model, info.serial, info.firmware]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect();
         if !identity.is_empty() {
             append_message(page, &identity.join(" · "));
             page.append(&gtk::Separator::new(Orientation::Horizontal));
@@ -68,7 +71,11 @@ impl Input {
     fn show(&self, value: i32, control: &VendorControl) {
         match self {
             Self::Menu(menu) => {
-                let value = if (0..control.options.len() as i32).contains(&value) { value as u32 } else { gtk::INVALID_LIST_POSITION };
+                let value = if (0..control.options.len() as i32).contains(&value) {
+                    value as u32
+                } else {
+                    gtk::INVALID_LIST_POSITION
+                };
                 menu.set_selected(value);
             }
             Self::Number(spin) => spin.set_value(f64::from(value)),
@@ -76,15 +83,28 @@ impl Input {
     }
 }
 
-fn append_control(page: &gtk::Box, camera: &Rc<VendorCamera>, control: &'static VendorControl, status: &gtk::Label) {
+fn append_control(
+    page: &gtk::Box,
+    camera: &Rc<VendorCamera>,
+    control: &'static VendorControl,
+    status: &gtk::Label,
+) {
     let row = gtk::Box::new(Orientation::Horizontal, 16);
     row.add_css_class("control-row");
     let labels = gtk::Box::new(Orientation::Vertical, 3);
     labels.set_hexpand(true);
     labels.set_valign(Align::Center);
-    let title = gtk::Label::builder().label(control.name).xalign(0.0).wrap(true).build();
+    let title = gtk::Label::builder()
+        .label(control.name)
+        .xalign(0.0)
+        .wrap(true)
+        .build();
     title.add_css_class("control-title");
-    let detail = gtk::Label::builder().label(control.description).xalign(0.0).wrap(true).build();
+    let detail = gtk::Label::builder()
+        .label(control.description)
+        .xalign(0.0)
+        .wrap(true)
+        .build();
     detail.add_css_class("control-detail");
     labels.append(&title);
     labels.append(&detail);
@@ -97,7 +117,10 @@ fn append_control(page: &gtk::Box, camera: &Rc<VendorCamera>, control: &'static 
     row.append(&widget);
     let apply = gtk::Button::with_label("Apply");
     apply.set_valign(Align::Center);
-    apply.update_property(&[gtk::accessible::Property::Label(&format!("Apply {}", control.name))]);
+    apply.update_property(&[gtk::accessible::Property::Label(&format!(
+        "Apply {}",
+        control.name
+    ))]);
     row.append(&apply);
 
     match camera.get(control.id) {
@@ -125,12 +148,18 @@ fn append_control(page: &gtk::Box, camera: &Rc<VendorCamera>, control: &'static 
                         status.set_text(&format!("{} applied", control.name));
                         status.remove_css_class("error-status");
                     } else {
-                        status.set_text(&format!("{} · The camera returned a different value", control.name));
+                        status.set_text(&format!(
+                            "{} · The camera returned a different value",
+                            control.name
+                        ));
                         status.add_css_class("error-status");
                     }
                 }
                 Err(error) => {
-                    status.set_text(&format!("{} · Write accepted, readback failed · {error}", control.name));
+                    status.set_text(&format!(
+                        "{} · Write accepted, readback failed · {error}",
+                        control.name
+                    ));
                     status.add_css_class("error-status");
                 }
             },

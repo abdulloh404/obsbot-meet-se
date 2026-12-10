@@ -144,7 +144,10 @@ fn build_window(app: &gtk::Application) {
 
 impl Ui {
     fn selected_device(&self) -> Option<Device> {
-        self.devices.borrow().get(self.picker.selected() as usize).cloned()
+        self.devices
+            .borrow()
+            .get(self.picker.selected() as usize)
+            .cloned()
     }
 
     fn rescan(&self) {
@@ -153,19 +156,29 @@ impl Ui {
         self.selecting.set(true);
         match camera::devices() {
             Ok(devices) => {
-                let index = previous.and_then(|path| devices.iter().position(|device| device.path == path));
-                let labels: Vec<String> = devices.iter().map(|device| format!("{}  ·  {}", device.name, device.path.display())).collect();
+                let index =
+                    previous.and_then(|path| devices.iter().position(|device| device.path == path));
+                let labels: Vec<String> = devices
+                    .iter()
+                    .map(|device| format!("{}  ·  {}", device.name, device.path.display()))
+                    .collect();
                 let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
                 self.devices.replace(devices);
-                self.picker_model.splice(0, self.picker_model.n_items(), &labels);
+                self.picker_model
+                    .splice(0, self.picker_model.n_items(), &labels);
                 self.picker.set_sensitive(!labels.is_empty());
-                self.picker.set_selected(if labels.is_empty() { gtk::INVALID_LIST_POSITION } else { index.unwrap_or(0) as u32 });
+                self.picker.set_selected(if labels.is_empty() {
+                    gtk::INVALID_LIST_POSITION
+                } else {
+                    index.unwrap_or(0) as u32
+                });
                 self.selecting.set(false);
                 self.load_camera();
             }
             Err(error) => {
                 self.devices.replace(Vec::new());
-                self.picker_model.splice(0, self.picker_model.n_items(), &[]);
+                self.picker_model
+                    .splice(0, self.picker_model.n_items(), &[]);
                 self.picker.set_sensitive(false);
                 self.selecting.set(false);
                 self.clear_pages();
@@ -196,7 +209,10 @@ impl Ui {
         let camera = match Camera::open(&device.path) {
             Ok(camera) => camera,
             Err(error) => {
-                self.show_camera_error(&format!("Could not open {} · {error}", device.path.display()));
+                self.show_camera_error(&format!(
+                    "Could not open {} · {error}",
+                    device.path.display()
+                ));
                 return;
             }
         };
@@ -216,10 +232,17 @@ impl Ui {
                 }
                 for (page, count) in self.pages.iter().zip(count) {
                     if count == 0 {
-                        append_message(page, "No controls in this section for the selected camera.");
+                        append_message(
+                            page,
+                            "No controls in this section for the selected camera.",
+                        );
                     }
                 }
-                self.status.set_text(&format!("{} V4L2 controls · {}", rows.len(), device.path.display()));
+                self.status.set_text(&format!(
+                    "{} V4L2 controls · {}",
+                    rows.len(),
+                    device.path.display()
+                ));
                 self.status.remove_css_class("error-status");
                 let rows = Rc::new(rows);
                 ControlRow::connect(&rows, &self.camera, &self.status);
@@ -280,7 +303,11 @@ fn clear(container: &gtk::Box) {
 }
 
 fn append_message(container: &gtk::Box, text: &str) {
-    let message = gtk::Label::builder().label(text).wrap(true).xalign(0.0).build();
+    let message = gtk::Label::builder()
+        .label(text)
+        .wrap(true)
+        .xalign(0.0)
+        .build();
     message.add_css_class("empty-message");
     container.append(&message);
 }

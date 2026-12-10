@@ -96,7 +96,10 @@ impl Control {
     pub fn payload_hint(self) -> String {
         match self.payload_size() {
             Ok(size) if self.flags & DYNAMIC_ARRAY != 0 => {
-                format!("Up to {size} bytes · {} bytes per element · hexadecimal", self.elem_size)
+                format!(
+                    "Up to {size} bytes · {} bytes per element · hexadecimal",
+                    self.elem_size
+                )
             }
             Ok(size) => format!("{size} bytes · hexadecimal"),
             Err(error) => error.to_string(),
@@ -109,7 +112,9 @@ impl Camera {
         let path = CString::new(path.as_os_str().as_bytes())?;
         let mut camera = ptr::null_mut();
         check(unsafe { camera_open(path.as_ptr(), &mut camera) })?;
-        NonNull::new(camera).map(Self).ok_or_else(|| io::Error::other("Camera did not open"))
+        NonNull::new(camera)
+            .map(Self)
+            .ok_or_else(|| io::Error::other("Camera did not open"))
     }
 
     pub fn name(&self) -> io::Result<String> {
@@ -127,7 +132,9 @@ impl Camera {
                 return Ok(controls);
             }
             if control.id <= id {
-                return Err(io::Error::other("The driver returned a repeated control ID"));
+                return Err(io::Error::other(
+                    "The driver returned a repeated control ID",
+                ));
             }
             if control.kind != CLASS {
                 controls.push(control);
@@ -149,15 +156,37 @@ impl Camera {
             let mut name = [0; 32];
             let mut integer = 0;
             let result = if control.kind == INTEGER_MENU {
-                unsafe { camera_menu_entry(self.0.as_ptr(), control.id, index, &mut integer, ptr::null_mut(), 0) }
+                unsafe {
+                    camera_menu_entry(
+                        self.0.as_ptr(),
+                        control.id,
+                        index,
+                        &mut integer,
+                        ptr::null_mut(),
+                        0,
+                    )
+                }
             } else {
-                unsafe { camera_menu_entry(self.0.as_ptr(), control.id, index, ptr::null_mut(), name.as_mut_ptr(), name.len()) }
+                unsafe {
+                    camera_menu_entry(
+                        self.0.as_ptr(),
+                        control.id,
+                        index,
+                        ptr::null_mut(),
+                        name.as_mut_ptr(),
+                        name.len(),
+                    )
+                }
             };
             if result == -libc::EINVAL {
                 continue;
             }
             check(result)?;
-            let label = if control.kind == INTEGER_MENU { integer.to_string() } else { c_text(&name) };
+            let label = if control.kind == INTEGER_MENU {
+                integer.to_string()
+            } else {
+                c_text(&name)
+            };
             items.push((i64::from(index), label));
         }
         Ok(items)
@@ -167,15 +196,26 @@ impl Camera {
         if control.is_payload() {
             let size = control.payload_size()?;
             let mut bytes = Vec::new();
-            bytes.try_reserve_exact(size as usize).map_err(io::Error::other)?;
+            bytes
+                .try_reserve_exact(size as usize)
+                .map_err(io::Error::other)?;
             bytes.resize(size as usize, 0u8);
-            let count = check(unsafe { camera_get_payload(self.0.as_ptr(), control.id, bytes.as_mut_ptr().cast(), size) })?;
+            let count = check(unsafe {
+                camera_get_payload(self.0.as_ptr(), control.id, bytes.as_mut_ptr().cast(), size)
+            })?;
             if count as u32 > size {
-                return Err(io::Error::other("The driver returned an invalid payload size"));
+                return Err(io::Error::other(
+                    "The driver returned an invalid payload size",
+                ));
             }
             bytes.truncate(count as usize);
             if control.kind == STRING {
-                return Ok(Value::Text(String::from_utf8_lossy(bytes.split(|byte| *byte == 0).next().unwrap_or_default()).into_owned()));
+                return Ok(Value::Text(
+                    String::from_utf8_lossy(
+                        bytes.split(|byte| *byte == 0).next().unwrap_or_default(),
+                    )
+                    .into_owned(),
+                ));
             }
             return Ok(Value::Bytes(bytes));
         }
@@ -187,25 +227,46 @@ impl Camera {
     pub fn set(&self, control: Control, value: Value) -> io::Result<()> {
         let control = self.control(control.id)?;
         if !control.writable() {
-            return Err(io::Error::other("This control is currently locked by the camera"));
+            return Err(io::Error::other(
+                "This control is currently locked by the camera",
+            ));
         }
         let result = match value {
             Value::Number(value) => {
                 if matches!(control.kind, INTEGER | INTEGER64)
-                    && (value < control.min || value > control.max
-                        || (i128::from(value) - i128::from(control.min)) % i128::from(control.step.max(1)) != 0)
+                    && (value < control.min
+                        || value > control.max
+                        || (i128::from(value) - i128::from(control.min))
+                            % i128::from(control.step.max(1))
+                            != 0)
                 {
-                    return Err(io::Error::other(format!("Use a value from {} to {} in steps of {}", control.min, control.max, control.step.max(1))));
+                    return Err(io::Error::other(format!(
+                        "Use a value from {} to {} in steps of {}",
+                        control.min,
+                        control.max,
+                        control.step.max(1)
+                    )));
                 }
                 if control.kind == BITMASK && (value < 0 || value & !control.max != 0) {
-                    return Err(io::Error::other(format!("Use bits within mask {:#x}", control.max)));
+                    return Err(io::Error::other(format!(
+                        "Use bits within mask {:#x}",
+                        control.max
+                    )));
                 }
                 unsafe { camera_set_scalar(self.0.as_ptr(), control.id, control.kind, value) }
             }
             Value::Text(value) => {
                 let len = i64::try_from(value.len()).map_err(io::Error::other)?;
-                if len < control.min || len > control.max || (len - control.min) as u64 % control.step.max(1) != 0 {
-                    return Err(io::Error::other(format!("Use {} to {} bytes in steps of {}", control.min, control.max, control.step.max(1))));
+                if len < control.min
+                    || len > control.max
+                    || (len - control.min) as u64 % control.step.max(1) != 0
+                {
+                    return Err(io::Error::other(format!(
+                        "Use {} to {} bytes in steps of {}",
+                        control.min,
+                        control.max,
+                        control.step.max(1)
+                    )));
                 }
                 let bytes = CString::new(value)?.into_bytes_with_nul();
                 self.set_payload(control, &bytes)?;
@@ -232,7 +293,10 @@ impl Camera {
         if !valid {
             return Err(io::Error::other(control.payload_hint()));
         }
-        check(unsafe { camera_set_payload(self.0.as_ptr(), control.id, bytes.as_ptr().cast(), size) }).map(|_| ())
+        check(unsafe {
+            camera_set_payload(self.0.as_ptr(), control.id, bytes.as_ptr().cast(), size)
+        })
+        .map(|_| ())
     }
 }
 
@@ -254,23 +318,44 @@ pub fn devices() -> io::Result<Vec<Device>> {
         let entry = entry?;
         let file = entry.file_name();
         let file = file.to_string_lossy();
-        let Some(index) = file.strip_prefix("video").and_then(|index| index.parse::<u32>().ok()) else {
+        let Some(index) = file
+            .strip_prefix("video")
+            .and_then(|index| index.parse::<u32>().ok())
+        else {
             continue;
         };
         let path = Path::new("/dev").join(file.as_ref());
         let name = match Camera::open(&path) {
             Ok(camera) => camera.name()?,
-            Err(error) if matches!(error.raw_os_error(), Some(libc::ENODEV | libc::ENOTTY | libc::ENOENT)) => continue,
-            Err(_) => fs::read_to_string(entry.path().join("name")).unwrap_or_else(|_| file.to_string()).trim().to_owned(),
+            Err(error)
+                if matches!(
+                    error.raw_os_error(),
+                    Some(libc::ENODEV | libc::ENOTTY | libc::ENOENT)
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => fs::read_to_string(entry.path().join("name"))
+                .unwrap_or_else(|_| file.to_string())
+                .trim()
+                .to_owned(),
         };
-        devices.push((!name.to_ascii_lowercase().contains("obsbot meet se"), index, Device { path, name }));
+        devices.push((
+            !name.to_ascii_lowercase().contains("obsbot meet se"),
+            index,
+            Device { path, name },
+        ));
     }
     devices.sort_by_key(|(other, index, _)| (*other, *index));
     Ok(devices.into_iter().map(|(_, _, device)| device).collect())
 }
 
 fn check(result: c_int) -> io::Result<c_int> {
-    if result < 0 { Err(io::Error::from_raw_os_error(-result)) } else { Ok(result) }
+    if result < 0 {
+        Err(io::Error::from_raw_os_error(-result))
+    } else {
+        Ok(result)
+    }
 }
 
 fn c_text(data: &[c_char]) -> String {
