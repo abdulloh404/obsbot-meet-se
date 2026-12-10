@@ -118,7 +118,6 @@ fn append_control(
     status: &gtk::Label,
 ) {
     let row = gtk::Box::new(Orientation::Horizontal, 16);
-    row.add_css_class("control-row");
     let labels = gtk::Box::new(Orientation::Vertical, 3);
     labels.set_hexpand(true);
     labels.set_valign(Align::Center);
@@ -127,13 +126,12 @@ fn append_control(
         .xalign(0.0)
         .wrap(true)
         .build();
-    title.add_css_class("control-title");
     let detail = gtk::Label::builder()
         .label(control.description)
         .xalign(0.0)
         .wrap(true)
         .build();
-    detail.add_css_class("control-detail");
+    detail.set_opacity(0.75);
     labels.append(&title);
     labels.append(&detail);
     row.append(&labels);
@@ -144,7 +142,6 @@ fn append_control(
     crate::set_accessible_label(&widget, control.name);
     row.append(&widget);
     let apply = gtk::Button::with_label("Apply");
-    apply.add_css_class("suggested-action");
     apply.set_valign(Align::Center);
     crate::set_accessible_label(&apply, &format!("Apply {}", control.name));
     row.append(&apply);
@@ -165,14 +162,12 @@ fn append_control(
             Ok(value) => value,
             Err(error) => {
                 status.set_text(&format!("{} · {error}", control.name));
-                status.add_css_class("error-status");
                 return;
             }
         };
         apply.set_sensitive(false);
         input.widget().set_sensitive(false);
         status.set_text(&format!("Applying {}…", control.name));
-        status.remove_css_class("error-status");
         let camera = Arc::clone(&camera);
         let pending = gtk::gio::spawn_blocking(move || {
             let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
@@ -198,25 +193,20 @@ fn append_control(
             };
             apply.set_sensitive(true);
             input.widget().set_sensitive(true);
-            let (message, error) = match result {
+            let message = match result {
                 Ok(Ok(Ok(current))) => {
                     input.show(current, control);
                     if current == value {
-                        ("applied".to_owned(), false)
+                        "applied".to_owned()
                     } else {
-                        ("The camera has yet to confirm this value".to_owned(), true)
+                        "The camera has yet to confirm this value".to_owned()
                     }
                 }
-                Ok(Ok(Err(error))) => (format!("Write accepted, readback failed · {error}"), true),
-                Ok(Err(error)) => (error.to_string(), true),
-                Err(_) => ("Camera request failed".to_owned(), true),
+                Ok(Ok(Err(error))) => format!("Write accepted, readback failed · {error}"),
+                Ok(Err(error)) => error.to_string(),
+                Err(_) => "Camera request failed".to_owned(),
             };
             status.set_text(&format!("{} · {message}", control.name));
-            if error {
-                status.add_css_class("error-status");
-            } else {
-                status.remove_css_class("error-status");
-            }
         });
     });
     page.append(&row);

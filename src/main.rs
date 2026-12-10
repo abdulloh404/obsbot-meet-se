@@ -14,6 +14,7 @@ use camera::{Camera, Control, Device};
 use controls::{CameraSlot, ControlRow};
 
 const APP_ID: &str = "io.github.obsbot_meet_se";
+const PAGE_MARGIN: i32 = 28;
 const PAGE_TITLES: [&str; 3] = ["Image", "Lens & framing", "Other controls"];
 const CONTROL_SECTIONS: [(usize, &str); 8] = [
     (0, "Picture"),
@@ -54,13 +55,6 @@ fn build_window(app: &gtk::Application) {
     if let Some(settings) = gtk::Settings::default() {
         settings.set_gtk_application_prefer_dark_theme(true);
     }
-    let css = gtk::CssProvider::new();
-    css.load_from_data(include_str!("style.css"));
-    gtk::style_context_add_provider_for_display(
-        &gtk::gdk::Display::default().expect("GTK display"),
-        &css,
-        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-    );
 
     let stack = gtk::Stack::new();
     stack.set_hexpand(true);
@@ -73,9 +67,7 @@ fn build_window(app: &gtk::Application) {
 
     let tabs = gtk::StackSwitcher::new();
     tabs.set_stack(Some(&stack));
-    tabs.add_css_class("settings-tabs");
     let header = gtk::HeaderBar::builder().title_widget(&tabs).build();
-    header.add_css_class("toolbar");
 
     let window = gtk::ApplicationWindow::builder()
         .application(app)
@@ -90,10 +82,11 @@ fn build_window(app: &gtk::Application) {
     picker.set_hexpand(true);
     set_accessible_label(&picker, "Camera");
     let camera_section = gtk::Box::new(Orientation::Vertical, 0);
-    camera_section.add_css_class("camera-section");
+    camera_section.set_margin_start(PAGE_MARGIN);
+    camera_section.set_margin_end(PAGE_MARGIN);
+    camera_section.set_margin_top(24);
     let camera_panel = append_section(&camera_section, "Camera");
     let camera_row = gtk::Box::new(Orientation::Horizontal, 12);
-    camera_row.add_css_class("camera-row");
     let icon = gtk::Image::from_icon_name("camera-web-symbolic");
     icon.set_pixel_size(18);
     let refresh = gtk::Button::with_label("Refresh");
@@ -104,12 +97,12 @@ fn build_window(app: &gtk::Application) {
     camera_panel.append(&camera_row);
 
     let status = gtk::Label::builder().xalign(0.0).wrap(true).build();
-    status.add_css_class("status");
+    let footer = gtk::ActionBar::new();
+    footer.pack_start(&status);
     let content = gtk::Box::new(Orientation::Vertical, 0);
-    content.add_css_class("camera-window");
     content.append(&camera_section);
     content.append(&stack);
-    content.append(&status);
+    content.append(&footer);
     window.set_child(Some(&content));
 
     let ui = Rc::new(Ui {
@@ -258,7 +251,6 @@ impl Ui {
                     rows.len(),
                     device.path.display()
                 ));
-                self.status.remove_css_class("error-status");
                 let rows = Rc::new(rows);
                 ControlRow::connect(&rows, &self.camera, &self.status);
                 self.rows.replace(rows);
@@ -271,7 +263,6 @@ impl Ui {
                     append_message(&panel, &message);
                 }
                 self.status.set_text(&message);
-                self.status.add_css_class("error-status");
             }
         }
         vendor_view::load(&self.vendor, &device.path, &self.status);
@@ -283,13 +274,15 @@ impl Ui {
             append_message(&panel, message);
         }
         self.status.set_text(message);
-        self.status.add_css_class("error-status");
     }
 }
 
 fn add_page(stack: &gtk::Stack, name: &str, title: &str) -> gtk::Box {
     let page = gtk::Box::new(Orientation::Vertical, 24);
-    page.add_css_class("control-page");
+    page.set_margin_start(PAGE_MARGIN);
+    page.set_margin_end(PAGE_MARGIN);
+    page.set_margin_top(20);
+    page.set_margin_bottom(24);
     page.set_valign(Align::Start);
     let scroll = gtk::ScrolledWindow::builder()
         .hscrollbar_policy(gtk::PolicyType::Automatic)
@@ -324,19 +317,24 @@ fn append_message(container: &gtk::Box, text: &str) {
         .wrap(true)
         .xalign(0.0)
         .build();
-    message.add_css_class("empty-message");
     container.append(&message);
 }
 
 fn append_section(parent: &gtk::Box, title: &str) -> gtk::Box {
-    let section = gtk::Box::new(Orientation::Vertical, 12);
-    section.add_css_class("settings-section");
+    let section = gtk::Box::new(Orientation::Vertical, 8);
     let heading = gtk::Label::builder().label(title).xalign(0.0).build();
-    heading.add_css_class("section-title");
+    let attributes = gtk::pango::AttrList::new();
+    attributes.insert(gtk::pango::AttrInt::new_weight(gtk::pango::Weight::Bold));
+    heading.set_attributes(Some(&attributes));
     section.append(&heading);
-    let card = gtk::Box::new(Orientation::Vertical, 0);
-    card.add_css_class("control-panel");
-    section.append(&card);
+    let card = gtk::Box::new(Orientation::Vertical, 8);
+    card.set_margin_start(12);
+    card.set_margin_end(12);
+    card.set_margin_top(10);
+    card.set_margin_bottom(10);
+    let frame = gtk::Frame::new(None);
+    frame.set_child(Some(&card));
+    section.append(&frame);
     parent.append(&section);
     card
 }

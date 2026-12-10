@@ -36,7 +36,6 @@ enum Editor {
 impl ControlRow {
     pub fn new(camera: &Camera, control: Control) -> Self {
         let widget = gtk::Box::new(Orientation::Horizontal, 16);
-        widget.add_css_class("control-row");
 
         let label = friendly_name(control);
         let labels = gtk::Box::new(Orientation::Vertical, 3);
@@ -47,9 +46,8 @@ impl ControlRow {
             .xalign(0.0)
             .wrap(true)
             .build();
-        title.add_css_class("control-title");
         let detail = gtk::Label::builder().xalign(0.0).wrap(true).build();
-        detail.add_css_class("control-detail");
+        detail.set_opacity(0.75);
         labels.append(&title);
         labels.append(&detail);
         widget.append(&labels);
@@ -67,9 +65,6 @@ impl ControlRow {
         } else {
             "Apply"
         });
-        if control.kind != BUTTON {
-            apply.add_css_class("suggested-action");
-        }
         apply.set_valign(Align::Center);
         crate::set_accessible_label(
             &apply,
@@ -127,12 +122,10 @@ impl ControlRow {
                             None => format!("{} · Write accepted", row.label),
                         };
                         status.set_text(&message);
-                        status.remove_css_class("error-status");
                     }
                     Err(error) => {
                         row.sync(camera, false);
                         status.set_text(&format!("{} · {error}", row.label));
-                        status.add_css_class("error-status");
                     }
                 }
             });
