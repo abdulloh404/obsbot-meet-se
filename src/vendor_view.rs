@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gtk::prelude::*;
 use gtk::{Align, Orientation};
@@ -38,15 +39,13 @@ pub fn load(page: &gtk::Box, path: &Path, status: &gtk::Label) {
 
 enum Input {
     Menu(gtk::DropDown),
-    Number(gtk::SpinButton),
+    Number(gtk::Entry),
 }
 
 impl Input {
     fn new(control: &VendorControl) -> Self {
-        if let Some((min, max)) = control.range {
-            let spin = gtk::SpinButton::with_range(f64::from(min), f64::from(max), 1.0);
-            spin.set_width_chars(7);
-            Self::Number(spin)
+        if control.range.is_some() {
+            Self::Number(gtk::Entry::builder().width_chars(7).build())
         } else {
             let menu = gtk::DropDown::from_strings(control.options);
             menu.set_selected(gtk::INVALID_LIST_POSITION);
@@ -57,17 +56,18 @@ impl Input {
     fn widget(&self) -> gtk::Widget {
         match self {
             Self::Menu(menu) => menu.clone().upcast(),
-            Self::Number(spin) => spin.clone().upcast(),
+            Self::Number(entry) => entry.clone().upcast(),
         }
     }
 
-    fn value(&self) -> Option<i32> {
+    fn value(&self) -> Result<i32, &'static str> {
         match self {
-            Self::Menu(menu) => i32::try_from(menu.selected()).ok(),
-            Self::Number(spin) => {
-                spin.update();
-                Some(spin.value_as_int())
-            }
+            Self::Menu(menu) => i32::try_from(menu.selected()).map_err(|_| "Select an option"),
+            Self::Number(entry) => entry
+                .text()
+                .trim()
+                .parse()
+                .map_err(|_| "Enter a whole number"),
         }
     }
 
@@ -81,7 +81,7 @@ impl Input {
                 };
                 menu.set_selected(value);
             }
-            Self::Number(spin) => spin.set_value(f64::from(value)),
+            Self::Number(entry) => entry.set_text(&value.to_string()),
         }
     }
 }
@@ -116,14 +116,11 @@ fn append_control(
     let input = Rc::new(Input::new(control));
     let widget = input.widget();
     widget.set_valign(Align::Center);
-    widget.update_property(&[gtk::accessible::Property::Label(control.name)]);
+    crate::set_accessible_label(&widget, control.name);
     row.append(&widget);
     let apply = gtk::Button::with_label("Apply");
     apply.set_valign(Align::Center);
-    apply.update_property(&[gtk::accessible::Property::Label(&format!(
-        "Apply {}",
-        control.name
-    ))]);
+    crate::set_accessible_label(&apply, &format!("Apply {}", control.name));
     row.append(&apply);
 
     match camera.get(control.id) {
@@ -138,10 +135,13 @@ fn append_control(
     let camera = Arc::clone(camera);
     let status = status.clone();
     apply.connect_clicked(move |apply| {
-        let Some(value) = input.value() else {
-            status.set_text(&format!("{} · Select an option", control.name));
-            status.add_css_class("error-status");
-            return;
+        let value = match input.value() {
+            Ok(value) => value,
+            Err(error) => {
+                status.set_text(&format!("{} · {error}", control.name));
+                status.add_css_class("error-status");
+                return;
+            }
         };
         apply.set_sensitive(false);
         input.widget().set_sensitive(false);
@@ -150,9 +150,17 @@ fn append_control(
         let camera = Arc::clone(&camera);
         let pending = gtk::gio::spawn_blocking(move || {
             let _guard = WRITE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
-            camera
-                .set(control.id, value)
-                .map(|()| camera.get(control.id))
+            camera.set(control.id, value).map(|()| {
+                let mut current = camera.get(control.id);
+                for _ in 0..2 {
+                    if current.as_ref().is_ok_and(|current| *current == value) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                    current = camera.get(control.id);
+                }
+                current
+            })
         });
         let input = Rc::clone(&input);
         let apply = apply.downgrade();
@@ -170,7 +178,7 @@ fn append_control(
                     if current == value {
                         ("applied".to_owned(), false)
                     } else {
-                        ("The camera returned a different value".to_owned(), true)
+                        ("The camera has yet to confirm this value".to_owned(), true)
                     }
                 }
                 Ok(Ok(Err(error))) => (format!("Write accepted, readback failed · {error}"), true),

@@ -6,6 +6,7 @@ mod vendor_view;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
 use gtk::{Align, Orientation};
 
@@ -69,7 +70,7 @@ fn build_window(app: &gtk::Application) {
     let picker_model = gtk::StringList::new(&[]);
     let picker = gtk::DropDown::new(Some(picker_model.clone()), None::<gtk::Expression>);
     picker.set_hexpand(true);
-    picker.update_property(&[gtk::accessible::Property::Label("Camera")]);
+    set_accessible_label(&picker, "Camera");
     let camera_bar = gtk::Box::new(Orientation::Horizontal, 12);
     camera_bar.add_css_class("camera-bar");
     let icon = gtk::Image::from_icon_name("camera-web-symbolic");
@@ -310,4 +311,26 @@ fn append_message(container: &gtk::Box, text: &str) {
         .build();
     message.add_css_class("empty-message");
     container.append(&message);
+}
+
+fn set_accessible_label(widget: &impl IsA<gtk::Widget>, label: &str) {
+    unsafe extern "C" {
+        fn gtk_accessible_update_property_value(
+            accessible: *mut gtk::ffi::GtkAccessible,
+            count: std::ffi::c_int,
+            properties: *mut gtk::ffi::GtkAccessibleProperty,
+            values: *const gtk::glib::gobject_ffi::GValue,
+        );
+    }
+
+    let mut property = gtk::ffi::GTK_ACCESSIBLE_PROPERTY_LABEL;
+    let label = label.to_value();
+    unsafe {
+        gtk_accessible_update_property_value(
+            widget.as_ref().as_ptr().cast(),
+            1,
+            &mut property,
+            label.to_glib_none().0,
+        );
+    }
 }

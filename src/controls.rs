@@ -58,7 +58,7 @@ impl ControlRow {
         if let Some(input) = editor.widget() {
             input.set_valign(Align::Center);
             input.set_tooltip_text(Some(&label));
-            input.update_property(&[gtk::accessible::Property::Label(&label)]);
+            crate::set_accessible_label(&input, &label);
             widget.append(&input);
         }
 
@@ -68,10 +68,10 @@ impl ControlRow {
             "Apply"
         });
         apply.set_valign(Align::Center);
-        apply.update_property(&[gtk::accessible::Property::Label(&format!(
-            "{} {label}",
-            apply.label().unwrap_or_default()
-        ))]);
+        crate::set_accessible_label(
+            &apply,
+            &format!("{} {label}", apply.label().unwrap_or_default()),
+        );
         widget.append(&apply);
         widget.set_tooltip_text(Some(&metadata(control)));
 
