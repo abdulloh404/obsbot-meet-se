@@ -1,0 +1,12 @@
+[package]
+name = "obsbot-meet-se"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11.4" }
+libc = "0.2"
+
+[build-dependencies]
+cc = "1"
