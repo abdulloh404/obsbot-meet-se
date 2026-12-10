@@ -48,7 +48,7 @@ pub(super) fn present(app: &adw::Application) {
     let camera_controls: Vec<_> = pages
         .iter()
         .chain(std::iter::once(&vendor))
-        .map(|page| camera_row(page, &picker_model))
+        .map(|page| add_camera_controls(page, &picker_model))
         .collect();
     let status = camera_controls[0].2.clone();
     for (_, _, row) in camera_controls.iter().skip(1) {
@@ -104,25 +104,27 @@ pub(super) fn present(app: &adw::Application) {
     window.present();
 }
 
-fn camera_row(
+fn add_camera_controls(
     page: &SettingsPage,
     model: &gtk::StringList,
-) -> (gtk::DropDown, gtk::Button, adw::ActionRow) {
+) -> (adw::ComboRow, gtk::Button, adw::ActionRow) {
     let group = adw::PreferencesGroup::builder().title("Camera").build();
-    let row = adw::ActionRow::builder()
+    let picker = adw::ComboRow::builder()
         .title("Video device")
+        .model(model)
+        .use_subtitle(true)
+        .build();
+    let row = adw::ActionRow::builder()
+        .title("Status")
         .subtitle_lines(2)
         .build();
-    let picker = gtk::DropDown::new(Some(model.clone()), None::<gtk::Expression>);
-    picker.set_valign(gtk::Align::Center);
     let refresh = gtk::Button::builder()
         .label("Refresh")
         .tooltip_text("Find cameras and reload their current settings")
         .valign(gtk::Align::Center)
         .build();
-    row.add_suffix(&picker);
     row.add_suffix(&refresh);
-    row.set_activatable_widget(Some(&picker));
+    group.add(&picker);
     group.add(&row);
     page.widget.add(&group);
     (picker, refresh, row)
@@ -161,7 +163,7 @@ impl SettingsPage {
 }
 
 struct SettingsPresenter {
-    pickers: Vec<gtk::DropDown>,
+    pickers: Vec<adw::ComboRow>,
     picker_model: gtk::StringList,
     selecting: Cell<bool>,
     devices: RefCell<Vec<Device>>,
@@ -197,7 +199,14 @@ impl SettingsPresenter {
                     previous.and_then(|path| devices.iter().position(|device| device.path == path));
                 let labels: Vec<String> = devices
                     .iter()
-                    .map(|device| format!("{}  ·  {}", device.name, device.path.display()))
+                    .map(|device| {
+                        let name = device.name.trim();
+                        let name = name
+                            .split_once(':')
+                            .filter(|(model, alias)| model.trim() == alias.trim())
+                            .map_or(name, |(model, _)| model.trim());
+                        format!("{name} · {}", device.path.display())
+                    })
                     .collect();
                 let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
                 self.devices.replace(devices);
@@ -282,10 +291,7 @@ impl SettingsPresenter {
                         );
                     }
                 }
-                set_row_subtitle(
-                    &self.status,
-                    &format!("{} V4L2 controls · {}", rows.len(), device.path.display()),
-                );
+                set_row_subtitle(&self.status, &format!("{} V4L2 controls", rows.len()));
                 let rows = Rc::new(rows);
                 ControlRow::connect(&rows, &self.camera, &self.status);
                 self.rows.replace(rows);
