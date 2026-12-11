@@ -89,11 +89,19 @@ fn load_pixmaps() -> Result<Vec<ksni::Icon>, glib::Error> {
             let pixbuf = source.scale_simple(size, size, InterpType::Hyper)?;
             let pixels = pixbuf.read_pixel_bytes();
             let channels = pixbuf.n_channels() as usize;
+            let radius = f64::from(size) * 0.24;
+            let far_edge = f64::from(size) - radius;
             let mut data = Vec::with_capacity((size * size * 4) as usize);
-            for row in pixels.chunks(pixbuf.rowstride() as usize) {
-                for pixel in row.chunks_exact(channels).take(size as usize) {
+            for (y, row) in pixels.chunks(pixbuf.rowstride() as usize).enumerate() {
+                let y = y as f64 + 0.5;
+                let dy = y - y.clamp(radius, far_edge);
+                for (x, pixel) in row.chunks_exact(channels).take(size as usize).enumerate() {
+                    let x = x as f64 + 0.5;
+                    let dx = x - x.clamp(radius, far_edge);
+                    let coverage = (radius + 0.5 - dx.hypot(dy)).clamp(0.0, 1.0);
+                    let alpha = f64::from(pixel.get(3).copied().unwrap_or(255));
                     data.extend_from_slice(&[
-                        pixel.get(3).copied().unwrap_or(255),
+                        (alpha * coverage).round() as u8,
                         pixel[0],
                         pixel[1],
                         pixel[2],
