@@ -4,7 +4,19 @@ Adjust your OBSBOT Meet SE from a GTK4 desktop app. Change exposure, white balan
 
 This independent community project uses Rust and Libadwaita for the interface and C and C++ for Linux V4L2 and USB Video Class (UVC) controls. It communicates with the camera directly through the Linux driver.
 
-## Install on Ubuntu
+## Install the Ubuntu package
+
+Download the `.deb` for your system from [GitHub Releases](https://github.com/abdulloh404/obsbot-meet-se/releases/latest). The packages are built on Ubuntu 22.04 for Intel and AMD 64-bit systems (`amd64`) and 64-bit ARM systems (`arm64`). To see which file to download, run `dpkg --print-architecture`.
+
+Run this command from the directory where you downloaded the v1.0.0 package.
+
+```sh
+sudo apt install "./obsbot-meet-se_1.0.0_$(dpkg --print-architecture).deb"
+```
+
+Open **OBSBOT Meet SE** from the app menu or run `/usr/bin/obsbot-meet-se`. You can remove the package with `sudo apt remove obsbot-meet-se`.
+
+## Build from source on Ubuntu
 
 You need Rust and Cargo 1.92 or newer, GTK 4.6 or newer, and Libadwaita 1.1 or newer. If you need a newer Rust toolchain, follow the [Rust installation guide](https://www.rust-lang.org/tools/install).
 
