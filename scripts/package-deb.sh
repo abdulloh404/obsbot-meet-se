@@ -55,6 +55,9 @@ if [ -z "$dependencies" ] || [ "$dependencies" = "$substvars" ]; then
     printf 'Could not determine shared library dependencies for %s\n' "$package_name" >&2
     exit 1
 fi
+if [ -f "$source_dir/frontend/package-lock.json" ]; then
+    dependencies="$dependencies, ffmpeg"
+fi
 
 cat > "$package_root/DEBIAN/control" <<EOF
 Package: $package_name
@@ -66,7 +69,7 @@ Priority: optional
 Depends: $dependencies, hicolor-icon-theme, librsvg2-common
 Homepage: https://github.com/abdulloh404/obsbot-meet-se
 Description: Desktop settings for the OBSBOT Meet SE camera
- Adjust camera settings through V4L2 and the OBSBOT UVC extension in a GTK4
+ Adjust camera settings through V4L2 and the OBSBOT UVC extension in a
  desktop application with system tray support.
 EOF
 

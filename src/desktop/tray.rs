@@ -9,10 +9,10 @@ use std::{
     thread,
 };
 
-use adw::prelude::*;
 use gtk::{
     gdk_pixbuf::{InterpType, Pixbuf},
     gio, glib,
+    prelude::*,
 };
 use ksni::{blocking::TrayMethods, menu::StandardItem};
 
@@ -21,7 +21,7 @@ use super::APP_ID;
 const ICON_SIZES: [i32; 6] = [16, 22, 24, 32, 48, 64];
 const ICON_PNG: &[u8] = include_bytes!("../../assets/icon/icon.png");
 
-pub(super) fn start(app: &adw::Application) {
+pub(super) fn start(app: &gtk::Application) {
     let pixmaps = match load_pixmaps() {
         Ok(pixmaps) => pixmaps,
         Err(error) => {
@@ -140,13 +140,13 @@ impl Watcher {
 }
 
 struct Indicator {
-    app: glib::SendWeakRef<adw::Application>,
+    app: glib::SendWeakRef<gtk::Application>,
     watcher: Watcher,
     pixmaps: Vec<ksni::Icon>,
 }
 
 impl Indicator {
-    fn dispatch(&self, action: fn(&adw::Application)) {
+    fn dispatch(&self, action: fn(&gtk::Application)) {
         let app = self.app.clone();
         glib::idle_add_once(move || {
             if let Some(app) = app.upgrade() {
@@ -170,14 +170,14 @@ impl ksni::Tray for Indicator {
     }
 
     fn activate(&mut self, _x: i32, _y: i32) {
-        self.dispatch(adw::Application::activate);
+        self.dispatch(|app| app.activate());
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
         vec![
             StandardItem {
                 label: "Open Settings".to_owned(),
-                activate: Box::new(|tray: &mut Self| tray.dispatch(adw::Application::activate)),
+                activate: Box::new(|tray: &mut Self| tray.dispatch(|app| app.activate())),
                 ..Default::default()
             }
             .into(),
@@ -200,7 +200,7 @@ impl ksni::Tray for Indicator {
     }
 }
 
-fn quit(app: &adw::Application) {
+fn quit(app: &gtk::Application) {
     for window in app.windows() {
         window.close();
     }

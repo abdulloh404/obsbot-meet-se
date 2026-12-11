@@ -1,8 +1,8 @@
 # OBSBOT Meet SE Control for Linux
 
-Adjust your OBSBOT Meet SE from a GTK4 desktop app. Change exposure, white balance, focus, and zoom, or configure Meet SE features such as AI auto framing and hand gestures. The app sends settings to the camera without starting video capture, so you can view the results in your usual video app.
+Adjust exposure, white balance, focus, zoom, and OBSBOT features alongside a live preview from your camera. Pause the preview when another application needs the camera stream.
 
-This independent community project uses Rust and Libadwaita for the interface and C and C++ for Linux V4L2 and USB Video Class (UVC) controls. It communicates with the camera directly through the Linux driver.
+This independent community project uses React and CSS in a WebKitGTK desktop window. Rust, C, and C++ communicate with the camera through Linux V4L2 and the USB Video Class (UVC) interface. FFmpeg captures preview frames locally.
 
 ## Install the Ubuntu package
 
@@ -18,10 +18,10 @@ Open **OBSBOT Meet SE** from the app menu or run `/usr/bin/obsbot-meet-se`. You 
 
 ## Build from source on Ubuntu
 
-You need Rust and Cargo 1.92 or newer, GTK 4.6 or newer, and Libadwaita 1.1 or newer. If you need a newer Rust toolchain, follow the [Rust installation guide](https://www.rust-lang.org/tools/install).
+You need Rust and Cargo 1.92 or newer, Node.js 22 with npm, WebKitGTK 4.1 (version 2.40 or newer), and FFmpeg. If you need a newer Rust toolchain, follow the [Rust installation guide](https://www.rust-lang.org/tools/install).
 
 ```sh
-sudo apt install build-essential git pkg-config libgtk-4-dev libadwaita-1-dev linux-libc-dev
+sudo apt install build-essential ffmpeg git pkg-config libwebkit2gtk-4.1-dev linux-libc-dev
 git clone https://github.com/abdulloh404/obsbot-meet-se.git
 cd obsbot-meet-se
 make install
@@ -33,7 +33,7 @@ To run from the source checkout, use `make build` and then `./target/release/obs
 
 ## Adjust your camera
 
-1. Connect the camera and choose it under **Video device**. Select **Refresh** to scan for cameras again and reload their settings.
+1. Connect the camera and select it in the toolbar. Use **Refresh** to scan for cameras again and reload their settings. The preview shows the selected device.
 2. Pick a tab and change a setting. The app sends changes to the camera as you edit.
 3. Select **Apply** to keep the tab's changes or **Cancel** to restore the previous values. **Reset defaults** previews the app's bundled defaults for matching V4L2 controls. Apply or cancel pending edits before you switch cameras, refresh, or close the window. [Bundled defaults](default.ini)
 
@@ -53,6 +53,7 @@ The first three tabs also work with other V4L2 cameras. They show the controls y
 ## Troubleshooting
 
 - **Camera missing or permission denied.** Reconnect the camera and select **Refresh**. Check that your user can read and write the selected `/dev/video*` device. On Ubuntu, install the optional `v4l-utils` package to run `v4l2-ctl --list-devices` and see the device nodes.
+- **Preview is busy.** Close the preview in the other application, then retry here. Camera settings remain available while the preview is paused or unavailable.
 - **Manual control is disabled.** Turn off the corresponding automatic mode, such as auto exposure or autofocus, and apply the change before adjusting the manual control.
 - **The OBSBOT tab reports an error.** Check that the selected device is the Meet SE. Read the message in the tab and check the camera firmware version under **Device information** if it is available.
 

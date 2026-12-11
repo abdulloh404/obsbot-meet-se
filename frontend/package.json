@@ -1,0 +1,17 @@
+{
+  "name": "obsbot-meet-se-ui",
+  "private": true,
+  "scripts": {
+    "build": "tsc && esbuild main.tsx --bundle --loader:.svg=dataurl --target=safari16 --minify --outfile=dist/app.js"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
