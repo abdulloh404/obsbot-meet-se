@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { createRoot } from 'react-dom/client';
 import appIcon from '../assets/icon/icon.svg';
 import { problem, request, useCameraSettings, type CameraControl, type CameraSettings, type ControlKind, type ControlTab, type PreviewStatus } from './camera';
+import { SettingSelect } from './setting-select';
 import './styles.css';
 
 const tabs = [
@@ -260,16 +261,10 @@ function Control({ control, value, busy, loading, dirty, onEdit, onError }: Edit
     const options = control.kind === 'toggle' ? [{ value: '0', label: 'Off' }, { value: '1', label: 'On' }] : control.options;
     const optionValue = control.command ? selected : value ?? '';
     editor = <div className="entry-with-action">
-      <div className="select-wrap">
-        <select id={inputId} value={optionValue} disabled={disabled} onChange={event => {
-          if (control.command) setCommandValue(event.target.value);
-          else onEdit(control, event.target.value);
-        }}>
-          {!options.some(item => item.value === optionValue) && <option value={optionValue}>{optionValue || 'Unavailable'}</option>}
-          {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-        <Icon name="chevron" size={14} />
-      </div>
+      <SettingSelect id={inputId} value={optionValue} options={options} disabled={disabled} onChange={next => {
+        if (control.command) setCommandValue(next);
+        else onEdit(control, next);
+      }} />
       {control.command && <button className="button" onClick={() => onEdit(control, selected)} disabled={disabled}>Run</button>}
     </div>;
   } else {
