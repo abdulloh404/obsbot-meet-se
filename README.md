@@ -13,6 +13,8 @@ cargo build
 
 Run `make install` to build the release and install it for your user. The executable goes to `~/.local/bin/obsbot-meet-se` and the launcher goes to `~/.local/share/applications/`. Open **OBSBOT Meet SE** from your application menu.
 
+The application menu, dock, and GTK window use the scalable SVG or the 512 × 512 PNG installed in the `hicolor` icon theme. The system tray chooses from 16, 22, 24, 32, 48, and 64 px images. On desktops with StatusNotifier support, closing the settings window leaves the tray icon available. Use it to reopen settings or choose **Quit** to exit.
+
 Select the camera at the top of the window. Edits preview on the camera as you make them. Use **Apply** to keep that tab's changes or **Cancel** to restore its previous values. **Reset defaults** previews the supported values for that tab from `default.ini`. **Refresh** finds connected cameras again and reloads current settings after you resolve any pending changes. Run as a desktop user with access to the camera's `/dev/video*` node.
 
 ## Camera controls

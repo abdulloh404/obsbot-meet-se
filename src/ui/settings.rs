@@ -37,15 +37,45 @@ pub(super) fn present(app: &adw::Application) {
         return;
     }
 
-    let window = adw::PreferencesWindow::builder()
+    let window = adw::ApplicationWindow::builder()
         .application(app)
         .title("OBSBOT Meet SE")
         .default_width(640)
         .default_height(720)
-        .search_enabled(false)
         .build();
-    let pages = PAGES.map(|(title, icon)| SettingsPage::new(&window, title, icon));
-    let vendor = SettingsPage::new(&window, "OBSBOT", "camera-web-symbolic");
+    let stack = adw::ViewStack::new();
+    let footer = gtk::Stack::builder()
+        .vhomogeneous(false)
+        .margin_start(12)
+        .margin_end(12)
+        .margin_top(8)
+        .margin_bottom(16)
+        .build();
+    let pages = PAGES.map(|(title, icon)| SettingsPage::new(&stack, &footer, title, icon));
+    let vendor = SettingsPage::new(&stack, &footer, "OBSBOT", "camera-web-symbolic");
+    stack
+        .bind_property("visible-child-name", &footer, "visible-child-name")
+        .sync_create()
+        .build();
+
+    let switcher = adw::ViewSwitcher::builder()
+        .stack(&stack)
+        .policy(adw::ViewSwitcherPolicy::Wide)
+        .build();
+    let header = adw::HeaderBar::builder()
+        .centering_policy(adw::CenteringPolicy::Strict)
+        .title_widget(&switcher)
+        .build();
+    let scroll_area = adw::ToastOverlay::new();
+    scroll_area.set_child(Some(&stack));
+    scroll_area.set_vexpand(true);
+    let bottom_bar = adw::Clamp::builder().child(&footer).build();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    content.append(&header);
+    content.append(&scroll_area);
+    content.append(&bottom_bar);
+    window.set_content(Some(&content));
+
     let picker_model = gtk::StringList::new(&[]);
     let camera_controls: Vec<_> = pages
         .iter()
@@ -95,8 +125,11 @@ pub(super) fn present(app: &adw::Application) {
         });
     }
     let listener = Rc::downgrade(&presenter);
-    window.connect_visible_page_notify(move |window| {
-        let (Some(presenter), Some(page)) = (listener.upgrade(), window.visible_page()) else {
+    stack.connect_visible_child_notify(move |stack| {
+        let (Some(presenter), Some(page)) = (
+            listener.upgrade(),
+            stack.visible_child().and_downcast::<adw::PreferencesPage>(),
+        ) else {
             return;
         };
         if let Some(index) = presenter
@@ -151,19 +184,22 @@ fn add_camera_controls(
 
 pub(super) struct SettingsPage {
     widget: adw::PreferencesPage,
+    footer: adw::PreferencesGroup,
     sections: RefCell<Vec<adw::PreferencesGroup>>,
     actions: RefCell<Option<Rc<TabActions>>>,
 }
 
 impl SettingsPage {
-    fn new(window: &adw::PreferencesWindow, title: &str, icon: &str) -> Self {
-        let widget = adw::PreferencesPage::builder()
-            .title(title)
-            .icon_name(icon)
-            .build();
-        window.add(&widget);
+    fn new(stack: &adw::ViewStack, footer_stack: &gtk::Stack, title: &str, icon: &str) -> Self {
+        let widget = adw::PreferencesPage::new();
+        stack
+            .add_titled(&widget, Some(title), title)
+            .set_icon_name(Some(icon));
+        let footer = adw::PreferencesGroup::new();
+        footer_stack.add_named(&footer, Some(title));
         Self {
             widget,
+            footer,
             sections: RefCell::new(Vec::new()),
             actions: RefCell::new(None),
         }
@@ -177,7 +213,9 @@ impl SettingsPage {
     }
 
     fn clear_sections(&self) {
-        self.actions.replace(None);
+        if let Some(actions) = self.actions.take() {
+            self.footer.remove(&actions.row);
+        }
         for group in self.sections.borrow_mut().drain(..) {
             self.widget.remove(&group);
         }
@@ -185,7 +223,7 @@ impl SettingsPage {
 
     fn add_actions(&self) -> Rc<TabActions> {
         let actions = Rc::new(TabActions::new());
-        self.add_section("").add(&actions.row);
+        self.footer.add(&actions.row);
         self.actions.replace(Some(Rc::clone(&actions)));
         actions
     }
@@ -415,7 +453,10 @@ pub(super) fn set_row_subtitle(row: &adw::ActionRow, text: &str) {
 pub(super) fn report_action(row: &adw::ActionRow, text: &str) {
     let text = glib::markup_escape_text(text);
     row.set_subtitle(&text);
-    if let Some(window) = row.root().and_downcast::<adw::PreferencesWindow>() {
-        window.add_toast(adw::Toast::new(&text));
+    if let Some(overlay) = row
+        .ancestor(adw::ToastOverlay::static_type())
+        .and_downcast::<adw::ToastOverlay>()
+    {
+        overlay.add_toast(adw::Toast::new(&text));
     }
 }

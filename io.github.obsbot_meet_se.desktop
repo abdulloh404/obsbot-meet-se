@@ -3,6 +3,6 @@ Type=Application
 Name=OBSBOT Meet SE
 Comment=Configure the OBSBOT Meet SE camera
 Exec=obsbot-meet-se
-Icon=camera-web
+Icon=io.github.obsbot_meet_se
 Terminal=false
 Categories=Settings;
