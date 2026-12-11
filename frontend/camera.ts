@@ -21,9 +21,11 @@ export interface CameraControl {
   step: string;
   writable: boolean;
   readable: boolean;
+  inactive: boolean;
   command: boolean;
   details: string;
   reset: string | null;
+  resetError: string | null;
 }
 
 export interface PreviewStatus {
@@ -304,29 +306,53 @@ export function useCameraSettings() {
 
   function reset(tab: ControlTab) {
     return runExclusive(async () => {
-      const defaults = current.current.controls.filter(control => control.tab === tab && !control.command && control.reset !== null);
+      update(await request('read', { path: activePath.current }));
+      const controls = current.current.controls.filter(control => control.tab === tab && !control.command);
+      const defaults = controls.filter(control => control.reset !== null);
       const modeIds = new Set(adjustmentModes.map(mode => String(mode.id)));
-      const skipped = new Set<string>();
+      const skipped = new Map<string, string>();
+
+      function skip(control: CameraControl, reason: string) {
+        skipped.set(control.id, `${control.name} (${reason})`);
+      }
+
+      for (const control of controls) {
+        if (control.resetError) skip(control, control.resetError);
+      }
 
       async function previewDefault(control: CameraControl, value: string) {
+        const latest = currentControl(control.id);
+        if (latest?.value === value) return;
+        if (latest && !latest.writable) return skip(control, latest.details);
         try {
           await write(control, value);
-        } catch {
-          skipped.add(control.name);
+        } catch (error) {
+          skip(control, problem(error));
         }
       }
 
       for (const mode of adjustmentModes) {
         const control = defaults.find(item => item.id === String(mode.id));
-        const needsManual = mode.dependents.some(id => defaults.some(item => item.id === String(id) && !item.writable));
+        const needsManual = mode.dependents.some(id => {
+          const latest = currentControl(String(id));
+          return latest?.tab === tab && latest.inactive && latest.reset !== null && latest.value !== latest.reset;
+        });
         if (control && needsManual) await previewDefault(control, mode.manual);
       }
 
       const ordered = [...defaults.filter(control => !modeIds.has(control.id)), ...defaults.filter(control => modeIds.has(control.id))];
       for (const control of ordered) {
-        if (control.reset !== null && currentControl(control.id)?.value !== control.reset) await previewDefault(control, control.reset);
+        if (control.reset !== null) await previewDefault(control, control.reset);
       }
-      notify(skipped.size ? `Defaults previewed. Could not update ${[...skipped].join(', ')}.` : 'Defaults previewed. Apply to keep them.', skipped.size > 0);
+
+      const automatic = defaults.filter(control => {
+        const latest = currentControl(control.id);
+        return !skipped.has(control.id) && latest?.inactive && latest.value !== control.reset;
+      }).map(control => control.name);
+      const message = skipped.size
+        ? `Skipped ${[...skipped.values()].join(' · ')}.`
+        : undoSteps(tab).length ? 'Defaults previewed. Apply to keep them.' : 'Settings already match the defaults.';
+      notify(automatic.length ? `${message} Auto mode controls ${automatic.join(', ')}.` : message, skipped.size > 0);
     });
   }
 

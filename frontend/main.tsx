@@ -360,7 +360,7 @@ function SettingsPanel({ camera, tab, setTab }: { camera: CameraSettings; tab: C
         {camera.message?.text || (activity.waiting ? 'Updating camera…' : dirty ? 'Changes are pending in this tab.' : '')}
       </div>
       <div className="actions">
-        <button className="button subtle" onClick={() => camera.reset(tab)} disabled={buttonsBusy || !controls.some(control => control.reset !== null && !control.command)}>Reset defaults</button>
+        <button className="button subtle" onClick={() => camera.reset(tab)} disabled={buttonsBusy || !controls.some(control => control.reset !== null || control.resetError !== null)}>Reset defaults</button>
         <span className="action-spacer" />
         <button className="button" onClick={() => camera.cancel(tab)} disabled={!dirty || buttonsBusy}>Cancel</button>
         <button className="button primary" onClick={() => camera.apply(tab)} disabled={!dirty || buttonsBusy}>Apply</button>

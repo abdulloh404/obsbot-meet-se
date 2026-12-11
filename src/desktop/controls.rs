@@ -202,11 +202,17 @@ fn camera_control(camera: &Camera, control: Control) -> Json {
     let command = is_command(control);
     let restorable = value.is_some_and(|value| supports(control, choices, value));
     let writable = control.writable() && options.is_ok() && (command || restorable);
-    let reset = DEFAULTS.get(&control.id).copied().filter(|value| {
-        !command
-            && control.flags & (READ_ONLY | DISABLED) == 0
-            && supports(control, choices, &Value::Number(*value))
+    let bundled_default = DEFAULTS.get(&control.id).copied().filter(|_| !command);
+    let reset_error = bundled_default.and_then(|value| {
+        if control.flags & (READ_ONLY | DISABLED) != 0 {
+            return control_state(control).map(str::to_owned);
+        }
+        if !supports(control, choices, &Value::Number(value)) {
+            return Some(format!("Default {value} is unavailable on this camera"));
+        }
+        None
     });
+    let reset = bundled_default.filter(|_| reset_error.is_none());
     let (tab, section) = SECTIONS[section_index(control.id)];
 
     let mut details = vec![limits(control)];
@@ -240,9 +246,11 @@ fn camera_control(camera: &Camera, control: Control) -> Json {
         "step": control.step.max(1).to_string(),
         "writable": writable,
         "readable": control.readable(),
+        "inactive": control.flags & INACTIVE != 0,
         "command": command,
         "details": details.join(" · "),
         "reset": reset.map(|value| value.to_string()),
+        "resetError": reset_error,
     })
 }
 
@@ -284,9 +292,11 @@ fn vendor_control(
         "step": "1",
         "writable": writable,
         "readable": value.is_some(),
+        "inactive": false,
         "command": false,
         "details": details,
         "reset": Json::Null,
+        "resetError": Json::Null,
     })
 }
 
